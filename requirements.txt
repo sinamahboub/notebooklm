@@ -12,3 +12,5 @@ python-docx>=1.1
 python-pptx>=1.0
 openpyxl>=3.1
 python-multipart>=0.0.18  # file uploads (multipart form data)
+# Phase 4 — YouTube metadata/subtitles (the video itself is never downloaded).
+yt-dlp>=2024

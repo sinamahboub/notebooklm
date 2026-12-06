@@ -1,10 +1,15 @@
-"""Source service — business logic for sources (phase 2).
+"""Source service — business logic for sources (phases 2 + 4).
 
 Covers pasted text and the 8 file formats, plus source management
 (rename, star, select, select-all/none, delete). Uploaded files are
 stored under ``data/uploads`` with a random name — the original name is
 kept only as a label — and are removed from disk when their source is
 deleted and no other source references the same file.
+
+Phase 4 adds web pages, YouTube videos (metadata + subtitles only,
+never the video file), photo notes via local Tesseract OCR, audio
+files with a hand-written transcript, and web discovery (fast/deep
+rule-based search whose candidates are added through the web path).
 """
 
 import uuid
@@ -26,6 +31,10 @@ from app.extractors import (
     UnsupportedFormatError,
     extract_text_from_bytes,
 )
+from app.extractors.discovery import search_web
+from app.extractors.ocr import SUPPORTED_IMAGE_EXTENSIONS, extract_text_from_image
+from app.extractors.web import fetch_web_page
+from app.extractors.youtube import fetch_youtube
 from app.models import Notebook, Source
 from app.services.notebook_service import NotebookNotFoundError
 from app.services.source_guide import build_guide
@@ -40,6 +49,23 @@ _MAGIC_CHECKS = {
     ".xlsx": b"PK\x03\x04",
     ".epub": b"PK\x03\x04",
 }
+
+SUPPORTED_AUDIO_EXTENSIONS = frozenset({".mp3", ".wav", ".m4a", ".ogg", ".flac"})
+
+
+def _is_audio_bytes(suffix: str, data: bytes) -> bool:
+    """True when ``data`` looks like the audio format ``suffix`` claims."""
+    if suffix == ".mp3":
+        return data.startswith(b"ID3") or data[:2] == b"\xff\xfb"
+    if suffix == ".wav":
+        return data.startswith(b"RIFF") and data[8:12] == b"WAVE"
+    if suffix == ".m4a":
+        return len(data) > 12 and data[4:8] == b"ftyp"
+    if suffix == ".ogg":
+        return data.startswith(b"OggS")
+    if suffix == ".flac":
+        return data.startswith(b"fLaC")
+    return False
 
 
 class SourceNotFoundError(LookupError):
@@ -93,6 +119,13 @@ class SourceService:
         self.db.refresh(source)
         return source
 
+    def _store_upload(self, suffix: str, data: bytes) -> str:
+        """Store ``data`` under a random name; returns the stored name."""
+        self.uploads_dir.mkdir(parents=True, exist_ok=True)
+        stored_name = f"{uuid.uuid4().hex}{suffix}"
+        (self.uploads_dir / stored_name).write_bytes(data)
+        return stored_name
+
     # -- create ----------------------------------------------------------
     def create_text(self, notebook_id: int, title: str, text: str) -> Source:
         """Add pasted text as a source (kind ``text``)."""
@@ -133,9 +166,7 @@ class SourceService:
             raise InvalidFileError(str(exc)) from exc
         content = clean_content_text(content)
 
-        self.uploads_dir.mkdir(parents=True, exist_ok=True)
-        stored_name = f"{uuid.uuid4().hex}{suffix}"
-        (self.uploads_dir / stored_name).write_bytes(data)
+        stored_name = self._store_upload(suffix, data)
         source = Source(
             notebook_id=notebook_id,
             kind="file",
@@ -145,6 +176,127 @@ class SourceService:
             file_path=stored_name,
         )
         return self._save(source)
+
+    def create_web(self, notebook_id: int, url: str) -> Source:
+        """Fetch a public web page as a source (kind ``web``)."""
+        self._get_notebook(notebook_id)
+        try:
+            page = fetch_web_page(url)
+        except ExtractionError as exc:
+            raise InvalidFileError(str(exc)) from exc
+        content = clean_content_text(page["text"])
+        if not content:
+            raise InvalidFileError("متنی در این صفحه پیدا نشد")
+        source = Source(
+            notebook_id=notebook_id,
+            kind="web",
+            title=clean_text(page["title"], max_length=200) or page["url"],
+            content_text=content,
+            original_name=page["url"],
+        )
+        return self._save(source)
+
+    def create_youtube(self, notebook_id: int, url: str) -> Source:
+        """Add a YouTube video as a source (kind ``youtube``).
+
+        Only the title, description and subtitles are stored — the
+        video file itself is never downloaded.
+        """
+        self._get_notebook(notebook_id)
+        try:
+            video = fetch_youtube(url)
+        except ExtractionError as exc:
+            raise InvalidFileError(str(exc)) from exc
+        content = clean_content_text(video["text"])
+        if not content:
+            raise InvalidFileError("متنی از این ویدیو به دست نیامد")
+        source = Source(
+            notebook_id=notebook_id,
+            kind="youtube",
+            title=clean_text(video["title"], max_length=200) or video["url"],
+            content_text=content,
+            original_name=video["url"],
+        )
+        return self._save(source)
+
+    def create_image(
+        self, notebook_id: int, filename: str, data: bytes
+    ) -> Source:
+        """OCR a photo note and store it as a source (kind ``image``)."""
+        self._get_notebook(notebook_id)
+        if len(data) > MAX_UPLOAD_BYTES:
+            raise FileTooLargeError(
+                f"file is larger than {MAX_UPLOAD_BYTES // (1024 * 1024)} MB"
+            )
+        if not is_safe_filename(filename):
+            raise InvalidFileError("نام فایل معتبر نیست")
+        suffix = Path(filename).suffix.lower()
+        if suffix not in SUPPORTED_IMAGE_EXTENSIONS:
+            raise UnsupportedFileError(f"unsupported image format: {suffix or filename!r}")
+        try:
+            content = extract_text_from_image(data)
+        except ExtractionError as exc:
+            raise InvalidFileError(str(exc)) from exc
+        content = clean_content_text(content)
+        if not content:
+            raise InvalidFileError("متنی در این عکس پیدا نشد")
+
+        stored_name = self._store_upload(suffix, data)
+        source = Source(
+            notebook_id=notebook_id,
+            kind="image",
+            title=clean_text(Path(filename).stem, max_length=200) or stored_name,
+            content_text=content,
+            original_name=sanitize_filename(filename),
+            file_path=stored_name,
+        )
+        return self._save(source)
+
+    def create_audio(
+        self, notebook_id: int, filename: str, data: bytes, transcript: str
+    ) -> Source:
+        """Store an audio file with its hand-written transcript.
+
+        There is no automatic transcription (the 0.5B local model and
+        3.2 GB of RAM rule it out) — the transcript the user types is
+        the source text, exactly like the Space version.
+        """
+        self._get_notebook(notebook_id)
+        if len(data) > MAX_UPLOAD_BYTES:
+            raise FileTooLargeError(
+                f"file is larger than {MAX_UPLOAD_BYTES // (1024 * 1024)} MB"
+            )
+        if not is_safe_filename(filename):
+            raise InvalidFileError("نام فایل معتبر نیست")
+        suffix = Path(filename).suffix.lower()
+        if suffix not in SUPPORTED_AUDIO_EXTENSIONS:
+            raise UnsupportedFileError(f"unsupported audio format: {suffix or filename!r}")
+        if not _is_audio_bytes(suffix, data):
+            raise InvalidFileError("محتوای فایل با پسوند آن همخوانی ندارد")
+        content = clean_content_text(transcript)
+        if not content:
+            raise InvalidFileError("متن پیاده‌شده صوت خالی است")
+
+        stored_name = self._store_upload(suffix, data)
+        source = Source(
+            notebook_id=notebook_id,
+            kind="audio",
+            title=clean_text(Path(filename).stem, max_length=200) or stored_name,
+            content_text=content,
+            original_name=sanitize_filename(filename),
+            file_path=stored_name,
+        )
+        return self._save(source)
+
+    def discover(
+        self, notebook_id: int, query: str, depth: str = "fast"
+    ) -> list[dict]:
+        """Rule-based web discovery; returns candidates, stores nothing."""
+        self._get_notebook(notebook_id)
+        try:
+            return search_web(query, depth=depth)
+        except ExtractionError as exc:
+            raise InvalidFileError(str(exc)) from exc
 
     # -- read ------------------------------------------------------------
     def list_for_notebook(self, notebook_id: int) -> list[Source]:

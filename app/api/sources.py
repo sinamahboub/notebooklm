@@ -1,5 +1,8 @@
 """Sources API — text/file sources inside one notebook, plus the guide.
 
+Phase 4 adds web pages, YouTube videos, photo notes (OCR), audio files
+with a hand-written transcript, and web discovery.
+
 Uploads are read in chunks and rejected above 20 MB before any parser
 runs; a file whose bytes do not match its extension is rejected too.
 Errors return a status code and a short Persian message, never a
@@ -10,16 +13,19 @@ source is a 404.
 import functools
 import inspect
 
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, Form, HTTPException, UploadFile, status
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.schemas.source import (
+    DiscoveredSourceOut,
     SelectAllRequest,
+    SourceDiscoverRequest,
     SourceGuideOut,
     SourceOut,
     SourceTextCreate,
     SourceUpdate,
+    SourceUrlCreate,
 )
 from app.services.notebook_service import NotebookNotFoundError
 from app.services.source_service import (
@@ -89,6 +95,88 @@ def create_text_source(
     service: SourceService = Depends(_service),
 ):
     return service.create_text(notebook_id, data.title, data.text)
+
+
+async def _read_upload_bytes(file: UploadFile) -> bytes:
+    """Read an upload in chunks, rejecting it above 20 MB."""
+    chunks: list[bytes] = []
+    total = 0
+    while True:
+        chunk = await file.read(1024 * 1024)
+        if not chunk:
+            break
+        total += len(chunk)
+        if total > MAX_UPLOAD_BYTES:
+            raise HTTPException(
+                status_code=413, detail="حجم فایل بیشتر از ۲۰ مگابایت است"
+            )
+        chunks.append(chunk)
+    return b"".join(chunks)
+
+
+@router.post(
+    "/web", response_model=SourceOut, status_code=status.HTTP_201_CREATED
+)
+@_handle_errors
+def create_web_source(
+    notebook_id: int,
+    data: SourceUrlCreate,
+    service: SourceService = Depends(_service),
+):
+    return service.create_web(notebook_id, data.url)
+
+
+@router.post(
+    "/youtube", response_model=SourceOut, status_code=status.HTTP_201_CREATED
+)
+@_handle_errors
+def create_youtube_source(
+    notebook_id: int,
+    data: SourceUrlCreate,
+    service: SourceService = Depends(_service),
+):
+    return service.create_youtube(notebook_id, data.url)
+
+
+@router.post(
+    "/image", response_model=SourceOut, status_code=status.HTTP_201_CREATED
+)
+@_handle_errors
+async def upload_image_source(
+    notebook_id: int,
+    file: UploadFile,
+    service: SourceService = Depends(_service),
+):
+    data = await _read_upload_bytes(file)
+    if not file.filename:
+        raise HTTPException(status_code=422, detail="نام فایل مشخص نیست")
+    return service.create_image(notebook_id, file.filename, data)
+
+
+@router.post(
+    "/audio", response_model=SourceOut, status_code=status.HTTP_201_CREATED
+)
+@_handle_errors
+async def upload_audio_source(
+    notebook_id: int,
+    file: UploadFile,
+    transcript: str = Form(...),
+    service: SourceService = Depends(_service),
+):
+    data = await _read_upload_bytes(file)
+    if not file.filename:
+        raise HTTPException(status_code=422, detail="نام فایل مشخص نیست")
+    return service.create_audio(notebook_id, file.filename, data, transcript)
+
+
+@router.post("/discover", response_model=list[DiscoveredSourceOut])
+@_handle_errors
+def discover_sources(
+    notebook_id: int,
+    data: SourceDiscoverRequest,
+    service: SourceService = Depends(_service),
+):
+    return service.discover(notebook_id, data.query, data.depth)
 
 
 @router.post(

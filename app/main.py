@@ -3,7 +3,8 @@
 - ``/health`` reports liveness plus which AI provider is active.
 - ``/`` serves the Persian RTL home page (notebook list + create form).
 - ``/api/notebooks`` is the notebooks API; ``/api/notebooks/{id}/sources``
-  is the phase-2 sources API (text + file upload, guide, management).
+  is the sources API (text + file upload, guide, management; phase 4
+  adds web, YouTube, image OCR, audio + transcript and discovery).
 - ``/api/notebooks/{id}/chat`` is the phase-3 chat API (ask with
   verified citations, history, save-as-note, personalisation).
   Studio/export routers are added by their own phases.

@@ -1,6 +1,8 @@
 """Pydantic schemas for sources (request validation + responses)."""
 
 from datetime import datetime
+from typing import Literal
+from urllib.parse import urlparse
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -32,6 +34,44 @@ class SourceTextCreate(BaseModel):
         if not value:
             raise ValueError("must not be empty")
         return value
+
+
+class SourceUrlCreate(BaseModel):
+    """A web or YouTube URL to add as a source."""
+
+    url: str = Field(min_length=1, max_length=2000)
+
+    @field_validator("url")
+    @classmethod
+    def _clean_url(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("must not be empty")
+        parsed = urlparse(value)
+        if parsed.scheme not in ("http", "https") or not parsed.hostname:
+            raise ValueError("must be an http(s) URL with a host")
+        return value
+
+
+class SourceDiscoverRequest(BaseModel):
+    """A discovery query: fast (one search) or deep (follow-up search)."""
+
+    query: str = Field(min_length=1, max_length=200)
+    depth: Literal["fast", "deep"] = "fast"
+
+    @field_validator("query")
+    @classmethod
+    def _clean_query(cls, value: str) -> str:
+        value = " ".join(value.split())
+        if not value:
+            raise ValueError("must not be empty")
+        return value
+
+
+class DiscoveredSourceOut(BaseModel):
+    title: str
+    url: str
+    snippet: str = ""
 
 
 class SourceUpdate(BaseModel):
