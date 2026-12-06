@@ -1,4 +1,4 @@
-"""Studio API — the nine basic Studio outputs (phase 5).
+"""Studio API — the Studio outputs (phases 5–6).
 
 All outputs are generated only from the notebook's selected sources;
 generation is extractive, so no content is invented. Errors return a

@@ -1,4 +1,4 @@
-"""Studio service — the nine basic Studio outputs (phase 5).
+"""Studio service — the Studio outputs (phases 5–6).
 
 Every output is generated **extractively and rule-based on purpose**:
 the sentences come from the notebook's selected sources
@@ -28,6 +28,26 @@ Content shapes (all JSON, all source-derived):
 - faq: ``{"pairs": [{"question", "answer"}]}``
 - briefing_doc: ``{"purpose", "key_findings": [...],
   "open_questions": [...], "next_steps": [...]}``
+- data_table (phase 6): ``{"headers": [str, str, str],
+  "rows": [[topic, sentence, source title], ...], "csv": str,
+  "markdown": str}`` — one row per key topic; the sentence is copied
+  word-for-word from its source.
+- slide_deck (phase 6): ``{"slides": [{"title", "bullets": [...],
+  "notes": str}]}`` — titles come from the sources' headings when
+  they exist, otherwise from key topics; bullets and the speaker note
+  are verbatim source sentences.
+- report (phase 6): ``{"title", "style": "research" | "blog",
+  "introduction": str, "sections": [{"heading", "paragraphs": [...]}],
+  "conclusion": str, "sources": [source titles]}`` — "وبلاگ/مقاله" in
+  the custom instruction picks the blog style, otherwise research.
+- infographic (phase 6): ``{"title", "stats": [{"label", "value"}],
+  "items": [{"label", "text"}], "note": str}`` — stats are counts
+  measured from the selected sources (sources, sentences, words,
+  years mentioned); nothing is invented.
+- video_review (phase 6): ``{"slides": [{"title", "text",
+  "narration": str}], "video_rendered": False, "note": str}`` — slides
+  + narration text only. No real video is ever rendered and no video
+  file is created, by Sina's decision; ``video_rendered`` records that.
 
 Honesty rules (all Persian):
 - notebook with no sources -> ``empty_notebook``
@@ -35,6 +55,8 @@ Honesty rules (all Persian):
 - too few sentences for the requested kind -> ``too_little_content``
 """
 
+import csv
+import io
 import re
 
 from sqlalchemy.orm import Session
@@ -47,6 +69,7 @@ from app.services.notebook_service import NotebookNotFoundError
 from app.services.source_guide import (
     build_key_points,
     build_toc,
+    count_words,
     extract_keywords,
     split_sentences,
 )
@@ -59,6 +82,19 @@ MAX_ITEMS_DETAILED = 8
 MAX_SUMMARY_BRIEF = 2
 MAX_SUMMARY_DEFAULT = 3
 MAX_SUMMARY_DETAILED = 5
+MAX_SLIDES_BRIEF = 3
+MAX_SLIDES_DEFAULT = 5
+MAX_SLIDES_DETAILED = 8
+MAX_SLIDE_BULLETS = 3
+MAX_REPORT_SECTIONS_BRIEF = 2
+MAX_REPORT_SECTIONS_DEFAULT = 3
+MAX_REPORT_SECTIONS_DETAILED = 5
+MAX_SECTION_PARAGRAPHS = 3
+
+VIDEO_NOT_RENDERED_NOTE = (
+    "مرور ویدیویی فقط به‌صورت اسلاید + متن روایت ساخته می‌شود؛ "
+    "رندر واقعی ویدیو انجام نشده است و هیچ فایل ویدیویی ساخته نمی‌شود."
+)
 
 EMPTY_NOTEBOOK = (
     "این دفترچه هنوز منبعی ندارد. اول یک منبع اضافه کن تا خروجی استودیو ساخته شود."
@@ -404,6 +440,238 @@ class StudioService:
             "key_findings": [s for s, _ in picked],
             "open_questions": open_questions,
             "next_steps": next_steps,
+        }
+
+    # -- phase 6 helpers -------------------------------------------------
+    def _topic_sentences(
+        self,
+        sentences: list[tuple[str, Source]],
+        combined: str,
+        focus: set[str],
+        limit: int,
+    ) -> list[tuple[str, Source]]:
+        """Top sentences for a topic, ranked by keyword/focus overlap."""
+        keywords = set(extract_keywords(combined, limit=20))
+        scored = [
+            (_score_sentence(sentence, keywords, focus), index, sentence, source)
+            for index, (sentence, source) in enumerate(sentences)
+        ]
+        scored.sort(key=lambda item: (-item[0], item[1]))
+        chosen = [item for item in scored if item[0] > 0][:limit]
+        return [(sentence, source) for _, _, sentence, source in chosen]
+
+    def _row_keywords(
+        self, combined: str, instruction: str | None, limit: int
+    ) -> list[str]:
+        """Top keywords, with the instruction's focus words first."""
+        focus = sorted(_focus_words(instruction))
+        keywords = list(
+            dict.fromkeys([*focus, *extract_keywords(combined, limit=limit)])
+        )
+        return keywords[:limit]
+
+    def _slide_topics(
+        self, combined: str, instruction: str | None, limit: int
+    ) -> list[tuple[str, set[str]]]:
+        """Slide titles + focus words: source headings first, else topics."""
+        outline = build_toc(combined)
+        if outline:
+            return [
+                (heading, _meaningful_words(heading))
+                for heading in outline[:limit]
+            ]
+        return [
+            (f"بخش «{keyword}»", {keyword})
+            for keyword in extract_keywords(combined, limit=limit)
+        ]
+
+    def _slides(
+        self,
+        sentences: list[tuple[str, Source]],
+        combined: str,
+        instruction: str | None,
+        limit: int,
+    ) -> list[dict]:
+        """One slide per topic: a speaker note + up to 3 verbatim bullets."""
+        slides = []
+        for title, focus in self._slide_topics(combined, instruction, limit):
+            ranked = self._topic_sentences(sentences, combined, focus, MAX_SLIDE_BULLETS + 1)
+            if not ranked:
+                continue
+            note, _note_source = ranked[0]
+            bullets = [sentence for sentence, _ in ranked[1:]]
+            if not bullets:
+                bullets = [note]
+                note = f"در این اسلاید، نکته اصلی درباره «{title}» را مرور می‌کنیم."
+            slides.append({"title": title, "bullets": bullets, "notes": note})
+        return slides
+
+    # -- phase 6 generators ------------------------------------------------
+    def _generate_data_table(self, notebook, sources, sentences, combined, instruction):
+        self._check_enough(sentences, MIN_SENTENCES)
+        size = _instruction_size(instruction)
+        limit = {
+            "brief": MAX_ITEMS_BRIEF,
+            "detailed": MAX_ITEMS_DETAILED,
+        }.get(size, MAX_ITEMS_DEFAULT)
+        headers = ["موضوع", "نکته", "منبع"]
+        rows: list[list[str]] = []
+        used: set[str] = set()
+        for keyword in self._row_keywords(combined, instruction, limit):
+            ranked = self._topic_sentences(
+                sentences, combined, {keyword}, limit=MAX_ITEMS_DEFAULT
+            )
+            for sentence, source in ranked:
+                if sentence in used:
+                    continue
+                used.add(sentence)
+                rows.append([keyword, sentence, source.title])
+                break
+        if not rows:
+            raise StudioGenerationError("too_little_content", TOO_LITTLE_CONTENT)
+        buffer = io.StringIO()
+        writer = csv.writer(buffer)
+        writer.writerow(headers)
+        writer.writerows(rows)
+        markdown_lines = [
+            "| " + " | ".join(headers) + " |",
+            "| " + " | ".join("---" for _ in headers) + " |",
+        ]
+        for row in rows:
+            cells = [cell.replace("|", "\\|").replace("\n", " ") for cell in row]
+            markdown_lines.append("| " + " | ".join(cells) + " |")
+        return {
+            "headers": headers,
+            "rows": rows,
+            "csv": buffer.getvalue(),
+            "markdown": "\n".join(markdown_lines),
+        }
+
+    def _generate_slide_deck(self, notebook, sources, sentences, combined, instruction):
+        self._check_enough(sentences, MIN_SENTENCES)
+        size = _instruction_size(instruction)
+        limit = {
+            "brief": MAX_SLIDES_BRIEF,
+            "detailed": MAX_SLIDES_DETAILED,
+        }.get(size, MAX_SLIDES_DEFAULT)
+        slides = self._slides(sentences, combined, instruction, limit)
+        if not slides:
+            raise StudioGenerationError("too_little_content", TOO_LITTLE_CONTENT)
+        return {"slides": slides}
+
+    def _generate_report(self, notebook, sources, sentences, combined, instruction):
+        self._check_enough(sentences, MIN_SENTENCES)
+        style = "blog" if instruction and (
+            "وبلاگ" in instruction or "مقاله" in instruction
+        ) else "research"
+        size = _instruction_size(instruction)
+        limit = {
+            "brief": MAX_REPORT_SECTIONS_BRIEF,
+            "detailed": MAX_REPORT_SECTIONS_DETAILED,
+        }.get(size, MAX_REPORT_SECTIONS_DEFAULT)
+        picked = self._picked_sentences(
+            sentences, combined, instruction, limit * MAX_SECTION_PARAGRAPHS + 3
+        )
+        introduction = " ".join(sentence for sentence, _ in picked[:2])
+        conclusion = picked[-1][0] if picked else ""
+        sections = []
+        for title, focus in self._slide_topics(combined, instruction, limit):
+            ranked = self._topic_sentences(
+                sentences, combined, focus, MAX_SECTION_PARAGRAPHS
+            )
+            if not ranked:
+                continue
+            sections.append(
+                {
+                    "heading": title,
+                    "paragraphs": [sentence for sentence, _ in ranked],
+                }
+            )
+        if not sections:
+            raise StudioGenerationError("too_little_content", TOO_LITTLE_CONTENT)
+        title = (
+            f"مقاله «{notebook.title}»"
+            if style == "blog"
+            else f"گزارش پژوهشی «{notebook.title}»"
+        )
+        return {
+            "title": title,
+            "style": style,
+            "introduction": introduction,
+            "sections": sections,
+            "conclusion": conclusion,
+            "sources": [source.title for source in sources],
+        }
+
+    def _generate_infographic(self, notebook, sources, sentences, combined, instruction):
+        self._check_enough(sentences, MIN_SENTENCES)
+        size = _instruction_size(instruction)
+        limit = {
+            "brief": MAX_ITEMS_BRIEF,
+            "detailed": MAX_ITEMS_DETAILED,
+        }.get(size, MAX_ITEMS_DEFAULT)
+        years = sorted(
+            {
+                match.group(1)
+                for sentence, _ in sentences
+                for match in [_YEAR_RE.search(_digits_to_latin(sentence))]
+                if match
+            }
+        )
+        stats = [
+            {"label": "تعداد منابع", "value": len(sources)},
+            {"label": "تعداد جمله‌ها", "value": len(sentences)},
+            {"label": "تعداد واژه‌ها", "value": count_words(combined)},
+        ]
+        if years:
+            stats.append({"label": "سال‌های یادشده", "value": "، ".join(years)})
+        items = []
+        used: set[str] = set()
+        for keyword in self._row_keywords(combined, instruction, limit):
+            ranked = self._topic_sentences(
+                sentences, combined, {keyword}, limit=MAX_ITEMS_DEFAULT
+            )
+            for sentence, _source in ranked:
+                if sentence in used:
+                    continue
+                used.add(sentence)
+                items.append({"label": keyword, "text": sentence})
+                break
+        if not items:
+            raise StudioGenerationError("too_little_content", TOO_LITTLE_CONTENT)
+        return {
+            "title": f"اینفوگرافیک «{notebook.title}»",
+            "stats": stats,
+            "items": items,
+            "note": "همه عددها از متن منابع انتخاب‌شده شمرده شده‌اند؛ هیچ عددی ساخته نشده است.",
+        }
+
+    def _generate_video_review(self, notebook, sources, sentences, combined, instruction):
+        self._check_enough(sentences, MIN_SENTENCES)
+        size = _instruction_size(instruction)
+        limit = {
+            "brief": MAX_SLIDES_BRIEF,
+            "detailed": MAX_SLIDES_DETAILED,
+        }.get(size, MAX_SLIDES_DEFAULT)
+        slides = []
+        for title, focus in self._slide_topics(combined, instruction, limit):
+            ranked = self._topic_sentences(sentences, combined, focus, 1)
+            if not ranked:
+                continue
+            sentence, _source = ranked[0]
+            slides.append(
+                {
+                    "title": title,
+                    "text": sentence,
+                    "narration": f"در این بخش درباره «{title}» می‌خوانیم: {sentence}",
+                }
+            )
+        if not slides:
+            raise StudioGenerationError("too_little_content", TOO_LITTLE_CONTENT)
+        return {
+            "slides": slides,
+            "video_rendered": False,
+            "note": VIDEO_NOT_RENDERED_NOTE,
         }
 
     # -- read / delete -----------------------------------------------------
