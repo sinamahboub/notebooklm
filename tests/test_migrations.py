@@ -37,6 +37,7 @@ def test_migration_upgrade_creates_all_tables(tmp_path, monkeypatch):
         "notes",
         "chat_messages",
         "shares",
+        "studio_outputs",
         "alembic_version",
     }
 
