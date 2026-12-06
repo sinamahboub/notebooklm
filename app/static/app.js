@@ -83,6 +83,12 @@ async function openNotebook(id) {
     $("detail").hidden = false;
     $("detail").scrollIntoView({ behavior: "smooth" });
     await loadSources();
+    $("chat-answer").hidden = true;
+    lastAnswer = null;
+    $("chat-copy").hidden = true;
+    $("chat-save-note").hidden = true;
+    await loadChatHistory();
+    await loadCustomization();
   } catch (err) {
     showError($("form-error"), err.message);
   }
@@ -106,6 +112,7 @@ async function loadSources() {
     for (const src of items) {
       const li = document.createElement("li");
       li.className = "source-item";
+      li.dataset.sourceId = String(src.id);
 
       const select = document.createElement("input");
       select.type = "checkbox";
@@ -457,6 +464,209 @@ async function selectAll(selected) {
   }
   await loadSources();
 }
+
+
+// Phase 3 — chat with verified citations + notebook personalisation.
+// Server data is inserted with textContent only, like the rest of this file.
+let lastAnswer = null;
+
+function chatBase() {
+  return `/api/notebooks/${currentNotebook.id}/chat`;
+}
+
+function highlightSource(sourceId) {
+  document.querySelectorAll(".source-item.highlight").forEach((el) => {
+    el.classList.remove("highlight");
+  });
+  const row = document.querySelector(`[data-source-id="${sourceId}"]`);
+  if (!row) return;
+  row.classList.add("highlight");
+  row.scrollIntoView({ behavior: "smooth", block: "center" });
+}
+
+function renderAnswer(data) {
+  const box = $("chat-answer");
+  box.replaceChildren();
+  const answer = document.createElement("p");
+  answer.textContent = data.answer;
+  box.appendChild(answer);
+  if (data.citations && data.citations.length) {
+    const h = document.createElement("h4");
+    h.textContent = "استنادها — برای دیدن منبع، روی هر استناد بزن:";
+    box.appendChild(h);
+    const ul = document.createElement("ul");
+    for (const citation of data.citations) {
+      const li = document.createElement("li");
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "citation-btn";
+      btn.textContent = `[${citation.index}] ${citation.source_title}: ${citation.quote}`;
+      btn.addEventListener("click", () => highlightSource(citation.source_id));
+      li.appendChild(btn);
+      ul.appendChild(li);
+    }
+    box.appendChild(ul);
+  }
+  box.hidden = false;
+  $("chat-copy").hidden = false;
+  $("chat-save-note").hidden = !data.found;
+  lastAnswer = data;
+}
+
+function renderSuggested(questions) {
+  const wrap = $("chat-suggested");
+  wrap.replaceChildren();
+  for (const question of questions || []) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "btn-secondary";
+    btn.textContent = question;
+    btn.addEventListener("click", () => {
+      $("chat-question").value = question;
+      $("chat-form").requestSubmit();
+    });
+    wrap.appendChild(btn);
+  }
+}
+
+async function askQuestion(question) {
+  const errorEl = $("chat-error");
+  errorEl.hidden = true;
+  try {
+    const res = await fetch(chatBase(), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ question }),
+    });
+    if (!res.ok) throw await apiError(res, "پرسیدن سؤال ممکن نشد.");
+    const data = await res.json();
+    renderAnswer(data);
+    renderSuggested(data.suggested_questions);
+    await loadChatHistory();
+  } catch (err) {
+    showError(errorEl, err.message);
+  }
+}
+
+async function loadChatHistory() {
+  const list = $("chat-history");
+  if (!currentNotebook) return;
+  try {
+    const res = await fetch(chatBase());
+    if (!res.ok) throw await apiError(res, "بارگذاری تاریخچه چت ممکن نشد.");
+    const items = await res.json();
+    list.replaceChildren();
+    if (!items.length) {
+      const li = document.createElement("li");
+      li.className = "muted";
+      li.textContent = "هنوز گفت‌وگویی نیست.";
+      list.appendChild(li);
+      return;
+    }
+    for (const msg of items) {
+      const li = document.createElement("li");
+      li.className = msg.role === "user" ? "chat-user" : "chat-assistant";
+      const head = document.createElement("strong");
+      head.textContent = msg.role === "user" ? "تو: " : "دفترچه: ";
+      li.appendChild(head);
+      const body = document.createElement("span");
+      body.textContent = msg.content;
+      li.appendChild(body);
+      if (msg.citations && msg.citations.length) {
+        const cites = document.createElement("small");
+        cites.textContent =
+          "استنادها: " +
+          msg.citations
+            .map((c) => `[${c.source_id}] ${c.quote}`)
+            .join(" · ");
+        li.appendChild(cites);
+      }
+      list.appendChild(li);
+    }
+  } catch (err) {
+    showError($("chat-error"), err.message);
+  }
+}
+
+async function loadCustomization() {
+  if (!currentNotebook) return;
+  try {
+    const res = await fetch(`${chatBase()}/customization`);
+    if (!res.ok) throw await apiError(res, "بارگذاری شخصی‌سازی ممکن نشد.");
+    const data = await res.json();
+    $("custom-instruction").value = data.custom_instruction || "";
+    $("custom-status").textContent = data.custom_instruction
+      ? "دستور سفارشی فعال است و لحن چت را عوض می‌کند."
+      : "";
+  } catch (err) {
+    showError($("chat-error"), err.message);
+  }
+}
+
+$("chat-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!currentNotebook) return;
+  const question = $("chat-question").value.trim();
+  if (!question) return;
+  $("chat-question").value = "";
+  await askQuestion(question);
+});
+
+$("chat-copy").addEventListener("click", async () => {
+  if (!lastAnswer) return;
+  try {
+    await navigator.clipboard.writeText(lastAnswer.answer);
+    $("chat-error").hidden = true;
+    $("custom-status").textContent = "جواب کپی شد.";
+  } catch (err) {
+    showError($("chat-error"), "کپی کردن ممکن نشد.");
+  }
+});
+
+$("chat-save-note").addEventListener("click", async () => {
+  if (!lastAnswer) return;
+  try {
+    const res = await fetch(`${chatBase()}/${lastAnswer.message_id}/save-note`, {
+      method: "POST",
+    });
+    if (!res.ok) throw await apiError(res, "ذخیره به‌عنوان یادداشت ممکن نشد.");
+    $("custom-status").textContent = "جواب به‌عنوان یادداشت ذخیره شد.";
+  } catch (err) {
+    showError($("chat-error"), err.message);
+  }
+});
+
+$("chat-clear").addEventListener("click", async () => {
+  if (!currentNotebook) return;
+  if (!confirm("همه تاریخچه چت این دفترچه پاک شود؟")) return;
+  const res = await fetch(chatBase(), { method: "DELETE" });
+  if (!res.ok) {
+    showError($("chat-error"), "پاک‌کردن تاریخچه ممکن نشد.");
+    return;
+  }
+  $("chat-answer").hidden = true;
+  lastAnswer = null;
+  await loadChatHistory();
+});
+
+$("custom-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!currentNotebook) return;
+  const instruction = $("custom-instruction").value.trim();
+  try {
+    const res = await fetch(`${chatBase()}/customization`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ custom_instruction: instruction || null }),
+    });
+    if (!res.ok) throw await apiError(res, "ذخیره دستور سفارشی ممکن نشد.");
+    $("custom-status").textContent = instruction
+      ? "دستور سفارشی ذخیره شد و لحن چت را عوض می‌کند."
+      : "دستور سفارشی پاک شد.";
+  } catch (err) {
+    showError($("chat-error"), err.message);
+  }
+});
 
 applyViewMode();
 loadNotebooks();

@@ -80,6 +80,32 @@
       </ul>
 
       <div id="guide-panel" class="guide" hidden></div>
+
+      <h3>چت با منابع</h3>
+      <form id="chat-form">
+        <input id="chat-question" type="text" placeholder="سؤالت را از منابع بپرس…" maxlength="2000" required>
+        <button type="submit">بپرس</button>
+      </form>
+      <div id="chat-suggested" class="actions"></div>
+      <p id="chat-error" class="error" hidden></p>
+      <div id="chat-answer" class="guide" hidden></div>
+      <div class="actions">
+        <button id="chat-copy" type="button" class="btn-secondary" hidden>کپی جواب</button>
+        <button id="chat-save-note" type="button" class="btn-secondary" hidden>ذخیره جواب به‌عنوان یادداشت</button>
+        <button id="chat-clear" type="button" class="btn-secondary">پاک‌کردن تاریخچه چت</button>
+      </div>
+
+      <h3>تاریخچه چت</h3>
+      <ul id="chat-history" class="chat-history">
+        <li class="muted">هنوز گفت‌وگویی نیست.</li>
+      </ul>
+
+      <h3>شخصی‌سازی دفتر</h3>
+      <form id="custom-form">
+        <textarea id="custom-instruction" placeholder="مثلاً: به زبان ساده و خلاصه جواب بده…" rows="2" maxlength="2000"></textarea>
+        <button type="submit">ذخیره دستور سفارشی</button>
+      </form>
+      <p id="custom-status" class="muted"></p>
     </section>
 
     <footer class="muted">
