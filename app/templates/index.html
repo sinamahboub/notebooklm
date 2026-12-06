@@ -134,6 +134,28 @@
         <button type="submit">ذخیره دستور سفارشی</button>
       </form>
       <p id="custom-status" class="muted"></p>
+
+      <h3>استودیو</h3>
+      <p class="muted">نه خروجی پایه، فقط از منابع انتخاب‌شده ساخته می‌شوند؛ با دستور دلخواه و بازخورد مثبت/منفی. مرور صوتی فقط متن گفت‌وگوست و با صدای مرورگر پخش می‌شود — فایل صوتی ساخته نمی‌شود.</p>
+      <form id="studio-form">
+        <select id="studio-kind" aria-label="نوع خروجی">
+          <option value="summary">خلاصه</option>
+          <option value="study_guide">راهنمای مطالعه</option>
+          <option value="flashcards">فلش‌کارت</option>
+          <option value="quiz">آزمون چهارگزینه‌ای</option>
+          <option value="audio_review">مرور صوتی</option>
+          <option value="mind_map">نقشه ذهنی</option>
+          <option value="timeline">خط زمانی</option>
+          <option value="faq">پرسش‌های پرتکرار</option>
+          <option value="briefing_doc">سند توجیهی</option>
+        </select>
+        <textarea id="studio-instruction" placeholder="دستور دلخواه برای این خروجی (اختیاری)…" rows="2" maxlength="2000"></textarea>
+        <button type="submit">ساختن خروجی</button>
+      </form>
+      <p id="studio-error" class="error" hidden></p>
+      <ul id="studio-list" class="studio-list">
+        <li class="muted">هنوز خروجی‌ای ساخته نشده است.</li>
+      </ul>
     </section>
 
     <footer class="muted">

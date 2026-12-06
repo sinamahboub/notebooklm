@@ -156,3 +156,43 @@ select, textarea {
   border-radius: 8px;
   padding-inline: 0.5rem;
 }
+
+/* Phase 5 — Studio outputs. */
+.studio-list { list-style: none; margin: 0; padding: 0; }
+.studio-item {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 1rem 1.25rem;
+  margin: 1rem 0;
+}
+.studio-item h4 { margin: 0; }
+.studio-body { margin: 0.6rem 0; }
+.studio-body ul, .studio-body ol { margin: 0.3rem 0; padding-inline-start: 1.2rem; }
+.studio-body details { margin: 0.4rem 0; }
+.studio-body summary { cursor: pointer; font-weight: bold; }
+.flashcard {
+  all: unset;
+  display: block;
+  width: 100%;
+  cursor: pointer;
+  text-align: center;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 1.5rem 1rem;
+  margin: 0.6rem 0;
+}
+.flashcard:hover { border-color: var(--green); }
+.progress {
+  background: var(--border);
+  border-radius: 8px;
+  height: 10px;
+  overflow: hidden;
+}
+.progress-bar {
+  background: var(--green);
+  height: 100%;
+}
+.quiz-option.selected { background: var(--green); color: #fff; }
+.audio-turn { margin: 0.4rem 0; }

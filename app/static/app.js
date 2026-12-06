@@ -89,6 +89,7 @@ async function openNotebook(id) {
     $("chat-save-note").hidden = true;
     await loadChatHistory();
     await loadCustomization();
+    await loadStudio();
   } catch (err) {
     showError($("form-error"), err.message);
   }
@@ -813,6 +814,369 @@ $("discover-form").addEventListener("submit", async (event) => {
     showError(errorEl, err.message);
   }
 });
+
+// Phase 5 — Studio: nine basic outputs from the selected sources.
+// Server data is inserted with textContent only, like the rest of this file.
+// Audio review is a dialogue script played with the browser's
+// SpeechSynthesis — no audio file is created.
+
+function studioBase() {
+  return `/api/notebooks/${currentNotebook.id}/studio`;
+}
+
+const studioState = new Map(); // output id -> {cardIndex, flipped, answers}
+
+function studioKindLabel(kind) {
+  const labels = {
+    summary: "خلاصه",
+    study_guide: "راهنمای مطالعه",
+    flashcards: "فلش‌کارت",
+    quiz: "آزمون چهارگزینه‌ای",
+    audio_review: "مرور صوتی",
+    mind_map: "نقشه ذهنی",
+    timeline: "خط زمانی",
+    faq: "پرسش‌های پرتکرار",
+    briefing_doc: "سند توجیهی",
+  };
+  return labels[kind] || kind;
+}
+
+function el(tag, text, className) {
+  const node = document.createElement(tag);
+  if (text !== undefined && text !== null) node.textContent = text;
+  if (className) node.className = className;
+  return node;
+}
+
+function addList(parent, items) {
+  if (!items || !items.length) return;
+  const ul = el("ul");
+  for (const item of items) ul.appendChild(el("li", item));
+  parent.appendChild(ul);
+}
+
+function addSection(parent, label, items) {
+  if (!items || !items.length) return;
+  parent.appendChild(el("h4", label));
+  addList(parent, items);
+}
+
+async function loadStudio() {
+  const list = $("studio-list");
+  if (!currentNotebook) return;
+  try {
+    const res = await fetch(studioBase());
+    if (!res.ok) throw await apiError(res, "بارگذاری خروجی‌های استودیو ممکن نشد.");
+    const items = await res.json();
+    list.replaceChildren();
+    if (!items.length) {
+      list.appendChild(el("li", "هنوز خروجی‌ای ساخته نشده است.", "muted"));
+      return;
+    }
+    for (const out of items) list.appendChild(renderStudioOutput(out));
+  } catch (err) {
+    showError($("studio-error"), err.message);
+  }
+}
+
+function renderStudioOutput(out) {
+  const li = el("li", null, "studio-item");
+  const head = el("div", null, "toolbar");
+  head.appendChild(el("h4", `${studioKindLabel(out.kind)} — ${out.title}`));
+  const delBtn = el("button", "حذف", "btn-danger");
+  delBtn.type = "button";
+  delBtn.addEventListener("click", async () => {
+    if (!confirm(`خروجی «${out.title}» حذف شود؟`)) return;
+    const res = await fetch(`${studioBase()}/${out.id}`, { method: "DELETE" });
+    if (!res.ok) {
+      showError($("studio-error"), "حذف خروجی ممکن نشد.");
+      return;
+    }
+    studioState.delete(out.id);
+    await loadStudio();
+  });
+  head.appendChild(delBtn);
+  li.appendChild(head);
+  if (out.custom_instruction) {
+    li.appendChild(el("p", `دستور دلخواه: ${out.custom_instruction}`, "muted"));
+  }
+  renderStudioContent(li, out);
+  li.appendChild(renderFeedback(out));
+  return li;
+}
+
+function renderStudioContent(li, out) {
+  const body = el("div", null, "studio-body");
+  const c = out.content || {};
+  if (out.kind === "summary") {
+    addList(body, c.sentences);
+  } else if (out.kind === "study_guide") {
+    addSection(body, "فهرست مطالب", c.outline);
+    addSection(body, "نکته‌های کلیدی", c.key_points);
+    addSection(body, "سؤال‌های پیشنهادی", c.questions);
+  } else if (out.kind === "flashcards") {
+    renderFlashcards(body, out);
+  } else if (out.kind === "quiz") {
+    renderQuiz(body, out);
+  } else if (out.kind === "audio_review") {
+    renderAudioReview(body, out);
+  } else if (out.kind === "mind_map") {
+    body.appendChild(el("p", c.root));
+    const ul = el("ul");
+    for (const child of c.children || []) {
+      const item = el("li", child.label);
+      if (child.notes && child.notes.length) {
+        const notes = el("ul");
+        for (const note of child.notes) notes.appendChild(el("li", note));
+        item.appendChild(notes);
+      }
+      ul.appendChild(item);
+    }
+    body.appendChild(ul);
+  } else if (out.kind === "timeline") {
+    if (c.note) body.appendChild(el("p", c.note, "muted"));
+    const ol = el("ol");
+    for (const event of c.events || []) {
+      ol.appendChild(el("li", event.date ? `${event.date} — ${event.event}` : event.event));
+    }
+    body.appendChild(ol);
+  } else if (out.kind === "faq") {
+    for (const pair of c.pairs || []) {
+      const details = el("details");
+      details.appendChild(el("summary", pair.question));
+      details.appendChild(el("p", pair.answer));
+      body.appendChild(details);
+    }
+  } else if (out.kind === "briefing_doc") {
+    body.appendChild(el("p", c.purpose));
+    addSection(body, "یافته‌های کلیدی", c.key_findings);
+    addSection(body, "سؤال‌های باز", c.open_questions);
+    addSection(body, "قدم‌های بعد", c.next_steps);
+  }
+  li.appendChild(body);
+}
+
+function renderFeedback(out) {
+  const row = el("div", null, "actions");
+  row.appendChild(el("span", "این خروجی مفید بود؟", "muted"));
+  for (const [value, label] of [["up", "👍"], ["down", "👎"]]) {
+    const btn = el("button", label, "btn-secondary");
+    btn.type = "button";
+    btn.setAttribute("aria-pressed", String(out.feedback === value));
+    btn.addEventListener("click", async () => {
+      const res = await fetch(`${studioBase()}/${out.id}/feedback`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ feedback: value }),
+      });
+      if (!res.ok) {
+        showError($("studio-error"), "ثبت بازخورد ممکن نشد.");
+        return;
+      }
+      await loadStudio();
+    });
+    row.appendChild(btn);
+  }
+  return row;
+}
+
+function flashcardState(out) {
+  if (!studioState.has(out.id)) {
+    studioState.set(out.id, { cardIndex: 0, flipped: false });
+  }
+  return studioState.get(out.id);
+}
+
+function renderFlashcards(body, out) {
+  const cards = out.content.cards || [];
+  if (!cards.length) {
+    body.appendChild(el("p", "کارتی ساخته نشد.", "muted"));
+    return;
+  }
+  const state = flashcardState(out);
+  const knownCount = cards.filter((card) => card.known).length;
+  const percent = cards.length ? Math.round((100 * knownCount) / cards.length) : 0;
+
+  const progress = el("div", null, "progress");
+  const bar = el("div", null, "progress-bar");
+  bar.style.width = `${percent}%`;
+  progress.appendChild(bar);
+  body.appendChild(progress);
+  body.appendChild(
+    el("p", `${knownCount.toLocaleString("fa-IR")} از ${cards.length.toLocaleString("fa-IR")} کارت — ${percent.toLocaleString("fa-IR")}٪ بلدم`, "muted"),
+  );
+
+  const card = cards[state.cardIndex];
+  const cardBox = el("button", null, "flashcard");
+  cardBox.type = "button";
+  cardBox.textContent = state.flipped ? card.answer : card.question;
+  cardBox.addEventListener("click", () => {
+    state.flipped = !state.flipped;
+    loadStudio();
+  });
+  body.appendChild(cardBox);
+  body.appendChild(
+    el("p", `کارت ${state.cardIndex + 1} از ${cards.length} — برای دیدن جواب، روی کارت بزن.`, "muted"),
+  );
+
+  const nav = el("div", null, "actions");
+  const prevBtn = el("button", "قبلی", "btn-secondary");
+  prevBtn.type = "button";
+  prevBtn.disabled = state.cardIndex === 0;
+  prevBtn.addEventListener("click", () => {
+    state.cardIndex = Math.max(0, state.cardIndex - 1);
+    state.flipped = false;
+    loadStudio();
+  });
+  const nextBtn = el("button", "بعدی", "btn-secondary");
+  nextBtn.type = "button";
+  nextBtn.disabled = state.cardIndex >= cards.length - 1;
+  nextBtn.addEventListener("click", () => {
+    state.cardIndex = Math.min(cards.length - 1, state.cardIndex + 1);
+    state.flipped = false;
+    loadStudio();
+  });
+  const knownBtn = el("button", "بلدم ✓", "btn-secondary");
+  knownBtn.type = "button";
+  knownBtn.addEventListener("click", () => postFlashcard(out, state, true));
+  const unknownBtn = el("button", "هنوز نه", "btn-secondary");
+  unknownBtn.type = "button";
+  unknownBtn.addEventListener("click", () => postFlashcard(out, state, false));
+  nav.append(prevBtn, nextBtn, knownBtn, unknownBtn);
+  body.appendChild(nav);
+}
+
+async function postFlashcard(out, state, known) {
+  const res = await fetch(
+    `${studioBase()}/${out.id}/flashcards/${state.cardIndex}`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ known }),
+    },
+  );
+  if (!res.ok) {
+    showError($("studio-error"), "ثبت پیشرفت فلش‌کارت ممکن نشد.");
+    return;
+  }
+  await loadStudio();
+}
+
+function renderQuiz(body, out) {
+  const questions = out.content.questions || [];
+  if (!questions.length) {
+    body.appendChild(el("p", "سؤالی ساخته نشد.", "muted"));
+    return;
+  }
+  const state = studioState.get(out.id) || { answers: {} };
+  studioState.set(out.id, state);
+  if (out.content.best_score !== null && out.content.best_score !== undefined) {
+    body.appendChild(
+      el("p", `بهترین نمره تا اینجا: ${out.content.best_score.toLocaleString("fa-IR")} از ${questions.length.toLocaleString("fa-IR")}`, "muted"),
+    );
+  }
+  questions.forEach((question, qi) => {
+    body.appendChild(el("p", `${qi + 1}. ${question.question}`));
+    const opts = el("div", null, "actions");
+    question.options.forEach((option, oi) => {
+      const btn = el("button", option, "btn-secondary quiz-option");
+      btn.type = "button";
+      if (state.answers[qi] === oi) btn.classList.add("selected");
+      btn.addEventListener("click", () => {
+        state.answers[qi] = oi;
+        loadStudio();
+      });
+      opts.appendChild(btn);
+    });
+    body.appendChild(opts);
+  });
+  const result = el("p", null, "muted");
+  body.appendChild(result);
+  const submitBtn = el("button", "ثبت پاسخ‌ها و دیدن نمره");
+  submitBtn.type = "button";
+  submitBtn.addEventListener("click", async () => {
+    const answers = questions.map((_, qi) => state.answers[qi] ?? 0);
+    const res = await fetch(`${studioBase()}/${out.id}/quiz/attempt`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ answers }),
+    });
+    if (!res.ok) {
+      showError($("studio-error"), "ثبت آزمون ممکن نشد.");
+      return;
+    }
+    const data = await res.json();
+    result.textContent =
+      `نمره: ${data.score.toLocaleString("fa-IR")} از ${data.total.toLocaleString("fa-IR")} — بهترین نمره: ${data.best_score.toLocaleString("fa-IR")}`;
+  });
+  body.appendChild(submitBtn);
+}
+
+function renderAudioReview(body, out) {
+  const turns = out.content.turns || [];
+  for (const turn of turns) {
+    const p = el("p", null, "audio-turn");
+    const speaker = el("strong", `${turn.speaker}: `);
+    p.appendChild(speaker);
+    p.appendChild(document.createTextNode(turn.text));
+    body.appendChild(p);
+  }
+  if (out.content.note) body.appendChild(el("p", out.content.note, "muted"));
+  const row = el("div", null, "actions");
+  const playBtn = el("button", "پخش با صدای مرورگر");
+  playBtn.type = "button";
+  playBtn.addEventListener("click", () => {
+    if (!("speechSynthesis" in window)) {
+      showError($("studio-error"), "مرورگر تو پخش صوتی را پشتیبانی نمی‌کند.");
+      return;
+    }
+    window.speechSynthesis.cancel();
+    const voices = window.speechSynthesis.getVoices();
+    const pickVoice = (speaker) => {
+      const faVoices = voices.filter((v) => v.lang && v.lang.startsWith("fa"));
+      const pool = faVoices.length ? faVoices : voices;
+      if (!pool.length) return null;
+      return speaker === "سارا" ? pool[0] : pool[pool.length - 1];
+    };
+    for (const turn of turns) {
+      const utterance = new SpeechSynthesisUtterance(turn.text);
+      utterance.lang = "fa-IR";
+      const voice = pickVoice(turn.speaker);
+      if (voice) utterance.voice = voice;
+      utterance.pitch = turn.speaker === "سارا" ? 1.1 : 0.9;
+      window.speechSynthesis.speak(utterance);
+    }
+  });
+  const stopBtn = el("button", "توقف پخش", "btn-secondary");
+  stopBtn.type = "button";
+  stopBtn.addEventListener("click", () => {
+    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+  });
+  row.append(playBtn, stopBtn);
+  body.appendChild(row);
+}
+
+$("studio-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!currentNotebook) return;
+  const errorEl = $("studio-error");
+  errorEl.hidden = true;
+  const kind = $("studio-kind").value;
+  const instruction = $("studio-instruction").value.trim();
+  try {
+    const res = await fetch(studioBase(), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ kind, custom_instruction: instruction || null }),
+    });
+    if (!res.ok) throw await apiError(res, "ساختن خروجی ممکن نشد.");
+    $("studio-instruction").value = "";
+    await loadStudio();
+  } catch (err) {
+    showError(errorEl, err.message);
+  }
+});
+
 
 applyViewMode();
 loadNotebooks();
