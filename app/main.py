@@ -4,7 +4,9 @@
 - ``/`` serves the Persian RTL home page (notebook list + create form).
 - ``/api/notebooks`` is the notebooks API; ``/api/notebooks/{id}/sources``
   is the phase-2 sources API (text + file upload, guide, management).
-  Chat/studio/export routers are added by their own phases.
+- ``/api/notebooks/{id}/chat`` is the phase-3 chat API (ask with
+  verified citations, history, save-as-note, personalisation).
+  Studio/export routers are added by their own phases.
 
 The lifespan hook creates the ``data`` directory and the tables for a
 fresh local database; versioned schema changes are owned by Alembic.
@@ -18,7 +20,7 @@ from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from app.api import notebooks, sources
+from app.api import chat, notebooks, sources
 from app.core.config import get_settings
 from app.core.database import engine
 from app.models import Base
@@ -40,6 +42,7 @@ app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
 templates = Jinja2Templates(directory=BASE_DIR / "templates")
 app.include_router(notebooks.router)
 app.include_router(sources.router)
+app.include_router(chat.router)
 
 
 @app.get("/health")
