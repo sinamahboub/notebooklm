@@ -11,6 +11,8 @@ on your own machine with a local Ollama model.
 > file/text sources and the rule-based source guide. Phase 3 adds chat
 > with word-for-word citations, history, save-as-note and notebook
 > personalisation. Studio outputs land in phases 5–6, sharing in phase 7.
+> Phase 8 closes the project with end-to-end QA on real data and
+> this final README.
 
 ## Stack
 
@@ -33,6 +35,17 @@ uvicorn app.main:app --host 127.0.0.1 --port 8000
 
 Open http://127.0.0.1:8000 — the home page lists notebooks and lets you
 create one. API docs are at `/docs`.
+
+## Configuration
+
+All settings come from the environment (`.env`, see `.env.example`):
+
+- `DATABASE_URL` — SQLite path (default `sqlite:///./data/notebooklm.db`).
+- `OLLAMA_BASE_URL` / `OLLAMA_MODEL` / `OLLAMA_TIMEOUT_SECONDS` — local Ollama.
+- `YOUTUBE_PROXY` — optional proxy for YouTube sources, e.g.
+  `socks5://127.0.0.1:10808`. YouTube is filtered in Iran, so without a
+  proxy the YouTube source fails with a network error; `HTTPS_PROXY` /
+  `HTTP_PROXY` are used as a fallback when `YOUTUBE_PROXY` is not set.
 
 ## Tests
 
@@ -104,7 +117,11 @@ built inside the tests, so no binary fixtures live in git.
   and subtitles (Persian first, then English) via `yt-dlp
   --dump-single-json` — the video file itself is never downloaded. When
   no subtitle track exists, the description is the source text and the
-  text says so.
+  text says so. `yt-dlp` is resolved next to the running Python
+  interpreter first (it lives in the project venv, not on system PATH),
+  and an optional proxy (`YOUTUBE_PROXY`, else `HTTPS_PROXY` /
+  `HTTP_PROXY`) is passed to both `yt-dlp` and the subtitle download —
+  YouTube is unreachable from Iran without one.
 - **Photo notes** (`POST .../sources/image`): PNG/JPEG/WebP, OCR with the
   local Tesseract binary (`fas+eng`, installed by Sina, v5.5.0). A missing
   binary or an image with no readable text is a clear Persian error, so
@@ -226,6 +243,41 @@ built inside the tests, so no binary fixtures live in git.
   citable text source and removes the note itself. The UI lists notes
   under the chat history with a "تبدیل به منبع" button per note.
 
+## Phase 8 — end-to-end QA + final README
+
+- **Tests:** 185 pytest tests, all passing (178 from phases 0–7 plus 7
+  new phase-8 tests for the YouTube fixes). Tests run against a
+  temporary SQLite database only — never against the real
+  `data/notebooklm.db` and never against a live Ollama model.
+- **Proved with real data:** OCR was run on a real page of a Persian
+  lecture notebook (300 dpi render): 730 Persian characters read
+  correctly by the real extractor. A real YouTube video was added as a
+  source end-to-end and its real subtitles were fetched (4,443
+  characters). The fixes this proved necessary: yt-dlp is resolved
+  next to the interpreter (it is only installed in the venv, not on
+  system PATH), an optional `YOUTUBE_PROXY` is supported, and
+  `httpx[socks]` is a dependency so SOCKS proxies work.
+- **End-to-end scenarios:** 43 checks against a live server with real
+  data — notebook CRUD/copy/search/sort/summary, all six source kinds
+  (text, PDF, image OCR, YouTube, web, audio + manual transcript),
+  source guide, global search, chat with verified citations from the
+  real 0.5B Ollama model, save-as-note + note-to-source, all 14 Studio
+  outputs, viewer-role enforcement (403 on write), Markdown export —
+  all passing.
+- **Security review:** no `eval`/`exec`/`pickle`/`shell=True`; the two
+  `subprocess.run` calls use fixed argument lists. SSRF guard on web
+  sources (public IPs only, no userinfo, 5 MB cap). Uploads capped at
+  20 MB with an extension whitelist, magic-byte checks and random
+  stored names. No secrets in code or logs; `.env` is never committed.
+- **Honest limits:** the 0.5B model gives short, structured answers
+  and citations are matched by rule, never trusted to the model.
+  Audio/video reviews are slides + narration only — no real audio or
+  video file is ever rendered. There is no automatic audio
+  transcription. YouTube sources need a proxy where YouTube is
+  filtered. OCR misreads some Persian digits in some fonts.
+- **No public push:** the repository stays local; pushing to GitHub
+  needs a separate decision from Sina.
+
 ## Layout
 
 ```
@@ -263,4 +315,4 @@ data/                # SQLite database + uploads (not in git)
 - Phase 5 — Studio basics (summary, study guide, flashcards, quiz, audio review, mind map, timeline, FAQ, briefing doc) ✅
 - Phase 6 — Studio advanced (data table, slide deck, video review as slides + narration only, report, infographic) ✅
 - Phase 7 — sharing, search, full Markdown export ✅
-- Phase 8 — end-to-end QA + final README
+- Phase 8 — end-to-end QA + final README ✅
