@@ -128,7 +128,15 @@ async function loadSources() {
       title.textContent = (src.starred ? "⭐ " : "") + src.title;
       body.appendChild(title);
       const meta = document.createElement("small");
-      const kindLabel = src.kind === "file" ? "فایل" : "متن";
+      const kindLabels = {
+        file: "فایل",
+        text: "متن",
+        web: "وب",
+        youtube: "یوتیوب",
+        image: "عکس (OCR)",
+        audio: "صوتی",
+      };
+      const kindLabel = kindLabels[src.kind] || src.kind;
       const words = src.content_text.split(/\s+/).filter(Boolean).length;
       meta.textContent = `${kindLabel} · ${words.toLocaleString("fa-IR")} کلمه` +
         (src.original_name ? ` · ${src.original_name}` : "");
@@ -668,5 +676,144 @@ $("custom-form").addEventListener("submit", async (event) => {
   }
 });
 
+
+// Phase 4 — web/YouTube/image/audio sources + web discovery.
+// Server data is inserted with textContent only, like the rest of this file.
+
+function sourcesBase() {
+  return `/api/notebooks/${currentNotebook.id}/sources`;
+}
+
+async function addUrlSource(kind, url, errorFallback) {
+  const errorEl = $("source-error");
+  errorEl.hidden = true;
+  try {
+    const res = await fetch(`${sourcesBase()}/${kind}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url }),
+    });
+    if (!res.ok) throw await apiError(res, errorFallback);
+    await loadSources();
+  } catch (err) {
+    showError(errorEl, err.message);
+  }
+}
+
+$("web-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!currentNotebook) return;
+  const url = $("web-url").value.trim();
+  if (!url) return;
+  await addUrlSource("web", url, "افزودن صفحه وب ممکن نشد.");
+  $("web-url").value = "";
+});
+
+$("youtube-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!currentNotebook) return;
+  const url = $("youtube-url").value.trim();
+  if (!url) return;
+  await addUrlSource("youtube", url, "افزودن ویدیوی یوتیوب ممکن نشد.");
+  $("youtube-url").value = "";
+});
+
+$("image-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const errorEl = $("source-error");
+  errorEl.hidden = true;
+  const file = $("image-input").files[0];
+  if (!file || !currentNotebook) return;
+  try {
+    const form = new FormData();
+    form.append("file", file);
+    const res = await fetch(`${sourcesBase()}/image`, {
+      method: "POST",
+      body: form,
+    });
+    if (!res.ok) throw await apiError(res, "خواندن عکس ممکن نشد.");
+    $("image-input").value = "";
+    await loadSources();
+  } catch (err) {
+    showError(errorEl, err.message);
+  }
+});
+
+$("audio-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const errorEl = $("source-error");
+  errorEl.hidden = true;
+  const file = $("audio-input").files[0];
+  const transcript = $("audio-transcript").value.trim();
+  if (!file || !currentNotebook || !transcript) return;
+  try {
+    const form = new FormData();
+    form.append("file", file);
+    form.append("transcript", transcript);
+    const res = await fetch(`${sourcesBase()}/audio`, {
+      method: "POST",
+      body: form,
+    });
+    if (!res.ok) throw await apiError(res, "افزودن صوت ممکن نشد.");
+    $("audio-input").value = "";
+    $("audio-transcript").value = "";
+    await loadSources();
+  } catch (err) {
+    showError(errorEl, err.message);
+  }
+});
+
+$("discover-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const errorEl = $("source-error");
+  errorEl.hidden = true;
+  if (!currentNotebook) return;
+  const query = $("discover-query").value.trim();
+  const depth = $("discover-depth").value;
+  if (!query) return;
+  const list = $("discover-list");
+  try {
+    const res = await fetch(`${sourcesBase()}/discover`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ query, depth }),
+    });
+    if (!res.ok) throw await apiError(res, "جستجو در وب ممکن نشد.");
+    const items = await res.json();
+    list.replaceChildren();
+    if (!items.length) {
+      const li = document.createElement("li");
+      li.className = "muted";
+      li.textContent = "نتیجه‌ای پیدا نشد.";
+      list.appendChild(li);
+      return;
+    }
+    for (const item of items) {
+      const li = document.createElement("li");
+      li.className = "source-item";
+      const body = document.createElement("div");
+      body.className = "source-body";
+      const title = document.createElement("strong");
+      title.textContent = item.title;
+      body.appendChild(title);
+      const meta = document.createElement("small");
+      meta.textContent = item.url + (item.snippet ? ` — ${item.snippet}` : "");
+      body.appendChild(meta);
+      const addBtn = document.createElement("button");
+      addBtn.type = "button";
+      addBtn.className = "btn-secondary";
+      addBtn.textContent = "افزودن به‌عنوان منبع";
+      addBtn.addEventListener("click", async () => {
+        await addUrlSource("web", item.url, "افزودن صفحه وب ممکن نشد.");
+      });
+      li.append(body, addBtn);
+      list.appendChild(li);
+    }
+  } catch (err) {
+    showError(errorEl, err.message);
+  }
+});
+
 applyViewMode();
 loadNotebooks();
+

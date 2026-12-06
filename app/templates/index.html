@@ -68,6 +68,34 @@
         <textarea id="text-body" placeholder="متن را اینجا بچسبان…" rows="4" maxlength="200000" required></textarea>
         <button type="submit">افزودن متن به‌عنوان منبع</button>
       </form>
+      <form id="web-form">
+        <input id="web-url" type="url" placeholder="نشانی صفحه وب… (https://…)" maxlength="2000" required dir="ltr">
+        <button type="submit">افزودن صفحه وب</button>
+      </form>
+      <form id="youtube-form">
+        <input id="youtube-url" type="url" placeholder="لینک ویدیوی یوتیوب…" maxlength="2000" required dir="ltr">
+        <button type="submit">افزودن ویدیوی یوتیوب</button>
+      </form>
+      <form id="image-form">
+        <label class="muted">عکس جزوه (PNG، JPEG، WebP — خواندن متن با Tesseract، فارسی + انگلیسی)</label>
+        <input id="image-input" type="file" accept=".png,.jpg,.jpeg,.webp" required>
+        <button type="submit">خواندن عکس و افزودن منبع</button>
+      </form>
+      <form id="audio-form">
+        <label class="muted">فایل صوتی (MP3، WAV، M4A، OGG، FLAC — رونویسی خودکار نیست؛ متن را خودت می‌نویسی)</label>
+        <input id="audio-input" type="file" accept=".mp3,.wav,.m4a,.ogg,.flac" required>
+        <textarea id="audio-transcript" placeholder="متن پیاده‌شده صوت…" rows="4" maxlength="200000" required></textarea>
+        <button type="submit">افزودن صوت با متن</button>
+      </form>
+      <form id="discover-form">
+        <input id="discover-query" type="text" placeholder="کشف منابع در وب — موضوع را بنویس…" maxlength="200" required>
+        <select id="discover-depth" aria-label="عمق پژوهش">
+          <option value="fast">سریع</option>
+          <option value="deep">عمیق</option>
+        </select>
+        <button type="submit">جستجو در وب</button>
+      </form>
+      <ul id="discover-list" class="source-list"></ul>
       <p id="source-error" class="error" hidden></p>
 
       <h3>منابع</h3>
