@@ -158,6 +158,38 @@ built inside the tests, so no binary fixtures live in git.
   accordion, briefing doc). All server data is inserted with
   `textContent` only.
 
+## Phase 6 — Studio advanced (five outputs)
+
+- **Outputs** (same `POST /api/notebooks/{id}/studio`, same
+  `custom_instruction` and feedback): data table, slide deck, report,
+  infographic and video review — all generated only from the
+  notebook's selected sources, extractive and rule-based like phase 5,
+  so no content is invented and the pipeline works with Ollama down.
+  No new database migration and no new dependency: the five kinds
+  extend the same `StudioOutput` model and the same API.
+- **Data table:** one row per key topic (topic, verbatim sentence,
+  source title), plus the same table as CSV and Markdown text for
+  copying. **Slide deck:** one slide per source heading (or key
+  topic when the sources have no headings), each with up to three
+  verbatim bullets and a speaker note. **Report:** research style by
+  default, blog-article style when the instruction says "وبلاگ" or
+  "مقاله" — introduction, sections from the source headings, a
+  conclusion and the list of source titles. **Infographic:** stats
+  counted from the selected sources (sources, sentences, words, years
+  mentioned) plus one key sentence per topic; the note says plainly
+  that every number was counted, none invented.
+- **Video review:** slides + narration text only. No real video is
+  rendered and no video file is created — by Sina's decision, recorded
+  in the output itself (`video_rendered: false`) and in its note. The
+  UI plays the narration with the browser's SpeechSynthesis, like the
+  audio review. The open decision "real video render" is recorded in
+  the phase report and proposal, not built.
+- **UI:** the Studio kind picker gains the five kinds; per-kind
+  rendering (table + CSV/Markdown details, slide viewer with
+  previous/next + speaker notes, report sections, infographic stat
+  tiles, video-review slides + narration + play/stop). All server
+  data is inserted with `textContent` only.
+
 ## Layout
 
 ```
@@ -193,6 +225,6 @@ data/                # SQLite database + uploads (not in git)
 - Phase 3 — chat with word-for-word citations + notebook personalisation ✅
 - Phase 4 — web/YouTube/image/audio sources + web discovery ✅
 - Phase 5 — Studio basics (summary, study guide, flashcards, quiz, audio review, mind map, timeline, FAQ, briefing doc) ✅
-- Phase 6 — Studio advanced (data table, slides, video overview, report, infographic)
+- Phase 6 — Studio advanced (data table, slide deck, video review as slides + narration only, report, infographic) ✅
 - Phase 7 — sharing, search, full Markdown export
 - Phase 8 — end-to-end QA + final README
