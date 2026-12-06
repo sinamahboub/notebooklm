@@ -9,6 +9,7 @@ is a 422 from Pydantic; a missing notebook or output is a 404.
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
+from app.api.deps import require_editor_role
 from app.core.database import get_db
 from app.schemas.studio import (
     FeedbackRequest,
@@ -38,7 +39,12 @@ def _to_out(output) -> StudioOutputOut:
     return StudioOutputOut.model_validate(output)
 
 
-@router.post("", response_model=StudioOutputOut, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "",
+    response_model=StudioOutputOut,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_editor_role)],
+)
 def generate_output(
     notebook_id: int,
     data: StudioGenerateRequest,
@@ -82,7 +88,11 @@ def get_output(
     return _to_out(output)
 
 
-@router.delete("/{output_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/{output_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require_editor_role)],
+)
 def delete_output(
     notebook_id: int,
     output_id: int,
@@ -97,7 +107,11 @@ def delete_output(
     return None
 
 
-@router.post("/{output_id}/feedback", response_model=StudioOutputOut)
+@router.post(
+    "/{output_id}/feedback",
+    response_model=StudioOutputOut,
+    dependencies=[Depends(require_editor_role)],
+)
 def set_feedback(
     notebook_id: int,
     output_id: int,
@@ -116,6 +130,7 @@ def set_feedback(
 @router.post(
     "/{output_id}/flashcards/{card_index}",
     response_model=FlashcardProgressOut,
+    dependencies=[Depends(require_editor_role)],
 )
 def set_flashcard_known(
     notebook_id: int,
@@ -140,7 +155,11 @@ def set_flashcard_known(
         )
 
 
-@router.post("/{output_id}/quiz/attempt", response_model=QuizAttemptOut)
+@router.post(
+    "/{output_id}/quiz/attempt",
+    response_model=QuizAttemptOut,
+    dependencies=[Depends(require_editor_role)],
+)
 def quiz_attempt(
     notebook_id: int,
     output_id: int,

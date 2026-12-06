@@ -10,6 +10,7 @@ Pydantic; a missing notebook or message is a 404.
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
+from app.api.deps import require_editor_role
 from app.core.database import get_db
 from app.models import Source
 from app.schemas.chat import (
@@ -31,7 +32,11 @@ def _service(db: Session = Depends(get_db)) -> ChatService:
     return ChatService(db)
 
 
-@router.post("", response_model=ChatAnswerOut)
+@router.post(
+    "",
+    response_model=ChatAnswerOut,
+    dependencies=[Depends(require_editor_role)],
+)
 def ask_question(
     notebook_id: int,
     data: ChatAskRequest,
@@ -82,7 +87,11 @@ def get_history(
     return out
 
 
-@router.delete("", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require_editor_role)],
+)
 def clear_history(notebook_id: int, service: ChatService = Depends(_service)):
     try:
         service.clear_history(notebook_id)
@@ -92,7 +101,10 @@ def clear_history(notebook_id: int, service: ChatService = Depends(_service)):
 
 
 @router.post(
-    "/{message_id}/save-note", response_model=NoteOut, status_code=status.HTTP_201_CREATED
+    "/{message_id}/save-note",
+    response_model=NoteOut,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_editor_role)],
 )
 def save_answer_as_note(
     notebook_id: int,
@@ -126,7 +138,11 @@ def get_customization(
     )
 
 
-@router.put("/customization", response_model=CustomInstructionOut)
+@router.put(
+    "/customization",
+    response_model=CustomInstructionOut,
+    dependencies=[Depends(require_editor_role)],
+)
 def set_customization(
     notebook_id: int,
     data: CustomInstructionRequest,

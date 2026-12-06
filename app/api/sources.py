@@ -16,10 +16,12 @@ import inspect
 from fastapi import APIRouter, Depends, Form, HTTPException, UploadFile, status
 from sqlalchemy.orm import Session
 
+from app.api.deps import require_editor_role
 from app.core.database import get_db
 from app.schemas.source import (
     DiscoveredSourceOut,
     SelectAllRequest,
+    SourceCopyRequest,
     SourceDiscoverRequest,
     SourceGuideOut,
     SourceOut,
@@ -86,7 +88,10 @@ def _handle_errors(func):
 
 
 @router.post(
-    "/text", response_model=SourceOut, status_code=status.HTTP_201_CREATED
+    "/text",
+    response_model=SourceOut,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_editor_role)],
 )
 @_handle_errors
 def create_text_source(
@@ -115,7 +120,10 @@ async def _read_upload_bytes(file: UploadFile) -> bytes:
 
 
 @router.post(
-    "/web", response_model=SourceOut, status_code=status.HTTP_201_CREATED
+    "/web",
+    response_model=SourceOut,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_editor_role)],
 )
 @_handle_errors
 def create_web_source(
@@ -127,7 +135,10 @@ def create_web_source(
 
 
 @router.post(
-    "/youtube", response_model=SourceOut, status_code=status.HTTP_201_CREATED
+    "/youtube",
+    response_model=SourceOut,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_editor_role)],
 )
 @_handle_errors
 def create_youtube_source(
@@ -139,7 +150,10 @@ def create_youtube_source(
 
 
 @router.post(
-    "/image", response_model=SourceOut, status_code=status.HTTP_201_CREATED
+    "/image",
+    response_model=SourceOut,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_editor_role)],
 )
 @_handle_errors
 async def upload_image_source(
@@ -154,7 +168,10 @@ async def upload_image_source(
 
 
 @router.post(
-    "/audio", response_model=SourceOut, status_code=status.HTTP_201_CREATED
+    "/audio",
+    response_model=SourceOut,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_editor_role)],
 )
 @_handle_errors
 async def upload_audio_source(
@@ -180,7 +197,10 @@ def discover_sources(
 
 
 @router.post(
-    "/upload", response_model=SourceOut, status_code=status.HTTP_201_CREATED
+    "/upload",
+    response_model=SourceOut,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_editor_role)],
 )
 @_handle_errors
 async def upload_source(
@@ -213,7 +233,7 @@ def list_sources(notebook_id: int, service: SourceService = Depends(_service)):
     return service.list_for_notebook(notebook_id)
 
 
-@router.post("/select-all")
+@router.post("/select-all", dependencies=[Depends(require_editor_role)])
 @_handle_errors
 def select_all_sources(
     notebook_id: int,
@@ -240,7 +260,29 @@ def get_source_guide(
     return service.guide(notebook_id, source_id)
 
 
-@router.patch("/{source_id}", response_model=SourceOut)
+@router.post(
+    "/{source_id}/copy",
+    response_model=SourceOut,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_editor_role)],
+)
+@_handle_errors
+def copy_source(
+    notebook_id: int,
+    source_id: int,
+    data: SourceCopyRequest,
+    service: SourceService = Depends(_service),
+):
+    return service.copy_to_notebook(
+        notebook_id, source_id, data.target_notebook_id
+    )
+
+
+@router.patch(
+    "/{source_id}",
+    response_model=SourceOut,
+    dependencies=[Depends(require_editor_role)],
+)
 @_handle_errors
 def update_source(
     notebook_id: int,
@@ -257,7 +299,11 @@ def update_source(
     )
 
 
-@router.delete("/{source_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/{source_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require_editor_role)],
+)
 @_handle_errors
 def delete_source(
     notebook_id: int, source_id: int, service: SourceService = Depends(_service)
