@@ -190,6 +190,42 @@ built inside the tests, so no binary fixtures live in git.
   tiles, video-review slides + narration + play/stop). All server
   data is inserted with `textContent` only.
 
+## Phase 7 — sharing, search, full Markdown export
+
+- **Sharing:** a share is only a recorded role — `viewer` or `editor`
+  — for one notebook (`GET/POST /api/notebooks/{id}/shares`,
+  `DELETE /api/notebooks/{id}/shares/{share_id}`; setting the same
+  role twice returns the same row). There is no real multi-user access
+  in this local app. The role is enforced: a request acting with the
+  viewer role (`X-Share-Role: viewer` header) gets 403 on every write
+  endpoint — notebook edits, sources, chat, Studio, shares, notes —
+  while reads and the Markdown export still work. The UI has a
+  sharing section per notebook and a "view as viewer" toggle that
+  hides the edit controls and sends the header, so viewer mode is
+  enforced on both sides. No new migration: the `shares` table already
+  exists since phase 1.
+- **Global search:** `GET /api/search?q=…` searches notebooks
+  (title/description), sources (title and extracted text) and notes
+  (title and content) in one call, with a short snippet per hit; the
+  term is escaped before `LIKE` so `%` and `_` match literally. The
+  home page has a global-search section on top of the existing
+  notebook search and sort.
+- **Markdown export:** `GET /api/notebooks/{id}/export.md` downloads
+  the whole notebook as one Markdown file — full source texts, notes,
+  chat history and every Studio output (as fenced JSON, so nothing is
+  lost). The UI has a "دانلود Markdown" button in the notebook
+  actions.
+- **Copy source:** `POST /api/notebooks/{id}/sources/{source_id}/copy`
+  with `{"target_notebook_id": …}` copies a source into another
+  notebook; an uploaded file is copied to a new random name, so
+  deleting the copy never removes the original's file. The UI offers
+  it per source ("کپی به دفترچه دیگر").
+- **Notes:** `GET /api/notebooks/{id}/notes` lists the notes (saved
+  from chat answers in phase 3); `POST
+  /api/notebooks/{id}/notes/{note_id}/to-source` turns a note into a
+  citable text source and removes the note itself. The UI lists notes
+  under the chat history with a "تبدیل به منبع" button per note.
+
 ## Layout
 
 ```
@@ -198,8 +234,8 @@ app/
   core/              # config (.env), database, security helpers
   models/           # Notebook, Source, Note, ChatMessage, Share, StudioOutput
   schemas/           # Pydantic request/response models
-  api/               # notebooks + sources + chat + studio routers (export follows)
-  services/          # notebook, source, source-guide services (business logic)
+  api/               # notebooks + sources + chat + studio + shares/search/notes routers
+  services/          # notebook, source, source-guide, studio, chat, search, export, share, note services (business logic)
   providers/         # ai_provider.py (abstract) + ollama_provider.py
   extractors/        # text extractors: pdf, docx, pptx, xlsx, epub, csv, text
   templates/ static/ # Persian RTL UI (Jinja2 + plain JS)
@@ -226,5 +262,5 @@ data/                # SQLite database + uploads (not in git)
 - Phase 4 — web/YouTube/image/audio sources + web discovery ✅
 - Phase 5 — Studio basics (summary, study guide, flashcards, quiz, audio review, mind map, timeline, FAQ, briefing doc) ✅
 - Phase 6 — Studio advanced (data table, slide deck, video review as slides + narration only, report, infographic) ✅
-- Phase 7 — sharing, search, full Markdown export
+- Phase 7 — sharing, search, full Markdown export ✅
 - Phase 8 — end-to-end QA + final README
