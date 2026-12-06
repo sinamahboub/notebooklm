@@ -81,7 +81,7 @@ built inside the tests, so no binary fixtures live in git.
 - **Follow-ups, copy, save-as-note:** each answer carries suggested
   questions drawn from the sources' keywords; the UI can copy the
   answer or save it as a note (`created_from="chat"`; turning a note
-  into a source lands in phase 4).
+  into a source needs a notes API first and lands in a later phase).
 - **History** (`GET`/`DELETE .../chat`): every turn is stored per
   notebook and can be cleared. **Personalisation**
   (`GET`/`PUT .../chat/customization`): a custom instruction changes
