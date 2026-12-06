@@ -49,7 +49,21 @@ def db_session(test_engine):
 
 
 @pytest.fixture()
-def client(db_session):
+def uploads_dir(tmp_path, monkeypatch):
+    """Isolate file uploads: services store files under this temp dir."""
+    target = tmp_path / "uploads"
+    target.mkdir()
+    monkeypatch.setattr(
+        "app.services.source_service.default_uploads_dir", lambda: target
+    )
+    monkeypatch.setattr(
+        "app.services.notebook_service.default_uploads_dir", lambda: target
+    )
+    return target
+
+
+@pytest.fixture()
+def client(db_session, uploads_dir):
     def override_get_db():
         yield db_session
 
