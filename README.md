@@ -10,7 +10,7 @@ on your own machine with a local Ollama model.
 > page. Phase 2 adds notebooks CRUD (copy, search, sort, summary),
 > file/text sources and the rule-based source guide. Phase 3 adds chat
 > with word-for-word citations, history, save-as-note and notebook
-> personalisation. Studio outputs and sharing land in phases 4–8.
+> personalisation. Studio outputs land in phases 5–6, sharing in phase 7.
 
 ## Stack
 
@@ -92,6 +92,39 @@ built inside the tests, so no binary fixtures live in git.
   suggested-question chips, history, and the custom-instruction form.
   All server data is inserted with `textContent` only.
 
+## Phase 4 — web/YouTube/image/audio sources + discovery
+
+- **Web** (`POST .../sources/web`): fetches a public page and stores its
+  title + visible text. SSRF-guarded: only http/https, no userinfo, and
+  the resolved host must be globally routable — localhost and private
+  networks are rejected, including on redirect hops. Bodies are capped
+  at 5 MB and only `text/html` is accepted; parsing is standard-library
+  only.
+- **YouTube** (`POST .../sources/youtube`): stores the title, description
+  and subtitles (Persian first, then English) via `yt-dlp
+  --dump-single-json` — the video file itself is never downloaded. When
+  no subtitle track exists, the description is the source text and the
+  text says so.
+- **Photo notes** (`POST .../sources/image`): PNG/JPEG/WebP, OCR with the
+  local Tesseract binary (`fas+eng`, installed by Sina, v5.5.0). A missing
+  binary or an image with no readable text is a clear Persian error, so
+  an empty source is never stored.
+- **Audio** (`POST .../sources/audio`): MP3/WAV/M4A/OGG/FLAC with a
+  hand-written transcript — there is no automatic transcription (the 0.5B
+  local model and 3.2 GB of RAM rule it out), exactly like the Space
+  version. The transcript is the source text.
+- **Discovery** (`POST .../sources/discover`): rule-based fast/deep web
+  search through Bing's public HTML results page, no API key (DuckDuckGo's
+  HTML endpoint answers Python HTTP clients with a 202 challenge page on
+  this network, while Bing answers 200). Fast runs one query; deep runs a
+  follow-up query built from the first results' frequent words and merges
+  the two. Discovery only returns candidates — adding one stores it
+  through the web path, so every stored source is a real fetched page.
+- **UI:** the notebook detail view gains forms for web, YouTube, photo
+  and audio sources plus a discovery box (fast/deep) whose results each
+  carry an "add as source" button. Web and YouTube sources are readable
+  by the source guide and by chat, like every other source.
+
 ## Layout
 
 ```
@@ -125,7 +158,7 @@ data/                # SQLite database + uploads (not in git)
 
 - Phase 2 — notebooks CRUD + file/text sources + source guide ✅
 - Phase 3 — chat with word-for-word citations + notebook personalisation ✅
-- Phase 4 — web/YouTube/image/audio sources + web discovery
+- Phase 4 — web/YouTube/image/audio sources + web discovery ✅
 - Phase 5 — Studio basics (summary, study guide, flashcards, quiz, ...)
 - Phase 6 — Studio advanced (slides, video/audio overviews, reports)
 - Phase 7 — sharing, search, full Markdown export
