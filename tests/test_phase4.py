@@ -268,7 +268,9 @@ def test_fetch_youtube_without_subtitles_uses_description(monkeypatch):
 
 
 def test_fetch_youtube_without_ytdlp_errors(monkeypatch):
-    monkeypatch.setattr("app.extractors.youtube.shutil.which", lambda name: None)
+    # Phase 8: yt-dlp is resolved next to the interpreter first, so the
+    # missing-binary case is mocked at _find_ytdlp, not at shutil.which.
+    monkeypatch.setattr("app.extractors.youtube._find_ytdlp", lambda: None)
     with pytest.raises(ExtractionError, match="yt-dlp"):
         fetch_youtube("https://youtu.be/dQw4w9WgXcQ")
 

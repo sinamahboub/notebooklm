@@ -8,9 +8,12 @@ plus description is the source text and that is stated in the text.
 """
 
 import json
+import os
 import re
 import shutil
 import subprocess
+import sys
+from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 import httpx
@@ -33,6 +36,36 @@ _TIMESTAMP_RE = re.compile(
 )
 _TAG_RE = re.compile(r"<[^>]+>")
 _SUBTITLE_LANGS = ("fa", "en")
+
+
+def _find_ytdlp() -> str | None:
+    """Find the yt-dlp binary: next to the running interpreter first.
+
+    yt-dlp is a project dependency installed in the venv, which is not
+    on PATH when the server starts without activating it.
+    """
+    venv_ytdlp = Path(sys.executable).parent / "yt-dlp"
+    if venv_ytdlp.is_file() and os.access(venv_ytdlp, os.X_OK):
+        return str(venv_ytdlp)
+    return shutil.which("yt-dlp")
+
+
+def _resolve_proxy(explicit: str | None = None) -> str | None:
+    """Return the proxy URL for YouTube, if one is configured.
+
+    ``YOUTUBE_PROXY`` wins, then the standard ``HTTPS_PROXY`` /
+    ``HTTP_PROXY`` variables. YouTube is unreachable without a proxy
+    from networks where it is filtered.
+    """
+    for value in (
+        explicit,
+        os.environ.get("YOUTUBE_PROXY"),
+        os.environ.get("HTTPS_PROXY"),
+        os.environ.get("HTTP_PROXY"),
+    ):
+        if value and value.strip():
+            return value.strip()
+    return None
 
 
 def extract_video_id(raw_url: str) -> str:
@@ -107,22 +140,33 @@ def _pick_subtitle_url(info: dict) -> tuple[str, str] | None:
     return None
 
 
-def fetch_youtube(url: str, client: httpx.Client | None = None) -> dict:
+def fetch_youtube(
+    url: str,
+    client: httpx.Client | None = None,
+    proxy: str | None = None,
+) -> dict:
     """Fetch a YouTube video title, description and subtitles.
 
     Returns a dict with url, video_id, title, text, subtitle_lang and
-    has_subtitles. The video file is never downloaded.
+    has_subtitles. The video file is never downloaded. ``proxy`` is an
+    optional proxy URL (``YOUTUBE_PROXY`` / ``HTTPS_PROXY`` are used
+    when it is not given).
     """
     video_id = extract_video_id(url)
-    ytdlp = shutil.which("yt-dlp")
+    proxy = _resolve_proxy(proxy)
+    ytdlp = _find_ytdlp()
     if ytdlp is None:
         raise ExtractionError(
             "ابزار yt-dlp روی سیستم نصب نیست؛ برای منبع یوتیوب آن را نصب کنید"
         )
+    cmd = [ytdlp, "--dump-single-json", "--skip-download", "--no-playlist",
+           "--no-warnings"]
+    if proxy:
+        cmd += ["--proxy", proxy]
+    cmd.append(url)
     try:
         proc = subprocess.run(
-            [ytdlp, "--dump-single-json", "--skip-download", "--no-playlist",
-             "--no-warnings", url],
+            cmd,
             capture_output=True, text=True, timeout=90,
         )
     except subprocess.TimeoutExpired as exc:
@@ -140,11 +184,13 @@ def fetch_youtube(url: str, client: httpx.Client | None = None) -> dict:
     subtitle_text = ""
     subtitle_lang: str | None = None
     picked = _pick_subtitle_url(info)
-    own_client = client is None
-    client = client or httpx.Client(timeout=httpx.Timeout(20.0))
-    try:
-        if picked is not None:
-            subtitle_lang, sub_url = picked
+    if picked is not None:
+        subtitle_lang, sub_url = picked
+        own_client = client is None
+        client = client or httpx.Client(
+            timeout=httpx.Timeout(20.0), proxy=proxy
+        )
+        try:
             try:
                 resp = client.get(sub_url)
                 resp.raise_for_status()
@@ -155,9 +201,9 @@ def fetch_youtube(url: str, client: httpx.Client | None = None) -> dict:
             except (httpx.HTTPError, ValueError, json.JSONDecodeError):
                 subtitle_text = ""
                 subtitle_lang = None
-    finally:
-        if own_client:
-            client.close()
+        finally:
+            if own_client:
+                client.close()
     parts = []
     if subtitle_text:
         parts.append(subtitle_text)
