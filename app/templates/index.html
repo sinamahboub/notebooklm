@@ -42,6 +42,17 @@
       </ul>
     </section>
 
+    <section class="card">
+      <h2>جستجوی سراسری</h2>
+      <p class="muted">در عنوان و توضیح دفترچه‌ها، عنوان و متن منابع و یادداشت‌ها جستجو می‌کند.</p>
+      <form id="global-search-form">
+        <input id="global-search" type="text" placeholder="چیزی را در همه دفترچه‌ها جستجو کن…" maxlength="200" required>
+        <button type="submit">جستجو</button>
+      </form>
+      <p id="global-search-error" class="error" hidden></p>
+      <ul id="global-search-results" class="source-list"></ul>
+    </section>
+
     <section id="detail" class="card" hidden>
       <div class="toolbar">
         <h2 id="detail-title"></h2>
@@ -49,45 +60,61 @@
       </div>
       <p id="detail-description" class="muted"></p>
       <div class="actions">
-        <button id="action-pin" type="button" class="btn-secondary">سنجاق</button>
-        <button id="action-rename" type="button" class="btn-secondary">تغییر نام</button>
-        <button id="action-copy" type="button" class="btn-secondary">کپی دفترچه</button>
+        <button id="action-pin" type="button" class="btn-secondary edit-only">سنجاق</button>
+        <button id="action-rename" type="button" class="btn-secondary edit-only">تغییر نام</button>
+        <button id="action-copy" type="button" class="btn-secondary edit-only">کپی دفترچه</button>
         <button id="action-summary" type="button" class="btn-secondary">خلاصه دفترچه</button>
-        <button id="action-delete" type="button" class="btn-danger">حذف دفترچه</button>
+        <button id="action-export" type="button" class="btn-secondary">دانلود Markdown</button>
+        <button id="action-delete" type="button" class="btn-danger edit-only">حذف دفترچه</button>
       </div>
       <div id="notebook-summary" class="guide" hidden></div>
 
+      <h3>اشتراک‌گذاری</h3>
+      <p class="muted">اشتراک‌گذاری چندکاربره واقعی نیست؛ فقط نقش بیننده یا ویرایشگر برای این دفترچه ثبت می‌شود. در حالت بیننده، ویرایش از راه API هم رد می‌شود.</p>
+      <form id="share-form" class="edit-only">
+        <select id="share-role" aria-label="نقش اشتراک‌گذاری">
+          <option value="viewer">بیننده — فقط خواندن</option>
+          <option value="editor">ویرایشگر — خواندن و ویرایش</option>
+        </select>
+        <button type="submit">ثبت نقش اشتراک</button>
+      </form>
+      <ul id="share-list" class="source-list"></ul>
+      <div class="actions">
+        <button id="viewer-toggle" type="button" class="btn-secondary">مشاهده به‌عنوان بیننده</button>
+      </div>
+      <p id="share-status" class="muted"></p>
+
       <h3>افزودن منبع</h3>
-      <form id="upload-form">
+      <form id="upload-form" class="edit-only">
         <label class="muted">فایل (PDF، متن، MD، Word، پاورپوینت، اکسل، EPUB، CSV — حداکثر ۲۰ مگابایت)</label>
         <input id="file-input" type="file" accept=".pdf,.txt,.md,.docx,.pptx,.xlsx,.epub,.csv" required>
         <button type="submit">آپلود و استخراج متن</button>
       </form>
-      <form id="text-form">
+      <form id="text-form" class="edit-only">
         <input id="text-title" type="text" placeholder="عنوان متن…" maxlength="200" required>
         <textarea id="text-body" placeholder="متن را اینجا بچسبان…" rows="4" maxlength="200000" required></textarea>
         <button type="submit">افزودن متن به‌عنوان منبع</button>
       </form>
-      <form id="web-form">
+      <form id="web-form" class="edit-only">
         <input id="web-url" type="url" placeholder="نشانی صفحه وب… (https://…)" maxlength="2000" required dir="ltr">
         <button type="submit">افزودن صفحه وب</button>
       </form>
-      <form id="youtube-form">
+      <form id="youtube-form" class="edit-only">
         <input id="youtube-url" type="url" placeholder="لینک ویدیوی یوتیوب…" maxlength="2000" required dir="ltr">
         <button type="submit">افزودن ویدیوی یوتیوب</button>
       </form>
-      <form id="image-form">
+      <form id="image-form" class="edit-only">
         <label class="muted">عکس جزوه (PNG، JPEG، WebP — خواندن متن با Tesseract، فارسی + انگلیسی)</label>
         <input id="image-input" type="file" accept=".png,.jpg,.jpeg,.webp" required>
         <button type="submit">خواندن عکس و افزودن منبع</button>
       </form>
-      <form id="audio-form">
+      <form id="audio-form" class="edit-only">
         <label class="muted">فایل صوتی (MP3، WAV، M4A، OGG، FLAC — رونویسی خودکار نیست؛ متن را خودت می‌نویسی)</label>
         <input id="audio-input" type="file" accept=".mp3,.wav,.m4a,.ogg,.flac" required>
         <textarea id="audio-transcript" placeholder="متن پیاده‌شده صوت…" rows="4" maxlength="200000" required></textarea>
         <button type="submit">افزودن صوت با متن</button>
       </form>
-      <form id="discover-form">
+      <form id="discover-form" class="edit-only">
         <input id="discover-query" type="text" placeholder="کشف منابع در وب — موضوع را بنویس…" maxlength="200" required>
         <select id="discover-depth" aria-label="عمق پژوهش">
           <option value="fast">سریع</option>
@@ -100,8 +127,8 @@
 
       <h3>منابع</h3>
       <div class="actions">
-        <button id="select-all" type="button" class="btn-secondary">انتخاب همه</button>
-        <button id="select-none" type="button" class="btn-secondary">انتخاب هیچ‌کدام</button>
+        <button id="select-all" type="button" class="btn-secondary edit-only">انتخاب همه</button>
+        <button id="select-none" type="button" class="btn-secondary edit-only">انتخاب هیچ‌کدام</button>
       </div>
       <ul id="source-list" class="source-list">
         <li class="muted">منبعی نیست.</li>
@@ -110,7 +137,7 @@
       <div id="guide-panel" class="guide" hidden></div>
 
       <h3>چت با منابع</h3>
-      <form id="chat-form">
+      <form id="chat-form" class="edit-only">
         <input id="chat-question" type="text" placeholder="سؤالت را از منابع بپرس…" maxlength="2000" required>
         <button type="submit">بپرس</button>
       </form>
@@ -119,8 +146,8 @@
       <div id="chat-answer" class="guide" hidden></div>
       <div class="actions">
         <button id="chat-copy" type="button" class="btn-secondary" hidden>کپی جواب</button>
-        <button id="chat-save-note" type="button" class="btn-secondary" hidden>ذخیره جواب به‌عنوان یادداشت</button>
-        <button id="chat-clear" type="button" class="btn-secondary">پاک‌کردن تاریخچه چت</button>
+        <button id="chat-save-note" type="button" class="btn-secondary edit-only" hidden>ذخیره جواب به‌عنوان یادداشت</button>
+        <button id="chat-clear" type="button" class="btn-secondary edit-only">پاک‌کردن تاریخچه چت</button>
       </div>
 
       <h3>تاریخچه چت</h3>
@@ -128,8 +155,14 @@
         <li class="muted">هنوز گفت‌وگویی نیست.</li>
       </ul>
 
+      <h3>یادداشت‌ها</h3>
+      <p class="muted">یادداشت‌ها از جواب‌های چت ذخیره می‌شوند؛ هر یادداشت را می‌توان به منبع متنی تبدیل کرد تا در چت و استودیو استناد شود.</p>
+      <ul id="note-list" class="source-list">
+        <li class="muted">هنوز یادداشتی نیست.</li>
+      </ul>
+
       <h3>شخصی‌سازی دفتر</h3>
-      <form id="custom-form">
+      <form id="custom-form" class="edit-only">
         <textarea id="custom-instruction" placeholder="مثلاً: به زبان ساده و خلاصه جواب بده…" rows="2" maxlength="2000"></textarea>
         <button type="submit">ذخیره دستور سفارشی</button>
       </form>
@@ -137,7 +170,7 @@
 
       <h3>استودیو</h3>
       <p class="muted">چهارده خروجی استودیو، فقط از منابع انتخاب‌شده ساخته می‌شوند؛ با دستور دلخواه و بازخورد مثبت/منفی. مرور صوتی فقط متن گفت‌وگوست و با صدای مرورگر پخش می‌شود — فایل صوتی ساخته نمی‌شود. مرور ویدیویی فقط اسلاید + متن روایت است — رندر واقعی ویدیو انجام نمی‌شود و فایل ویدیویی ساخته نمی‌شود.</p>
-      <form id="studio-form">
+      <form id="studio-form" class="edit-only">
         <select id="studio-kind" aria-label="نوع خروجی">
           <option value="summary">خلاصه</option>
           <option value="study_guide">راهنمای مطالعه</option>

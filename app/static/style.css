@@ -197,6 +197,18 @@ select, textarea {
 .quiz-option.selected { background: var(--green); color: #fff; }
 .audio-turn { margin: 0.4rem 0; }
 
+/* Phase 7 — sharing, global search, notes, Markdown export.
+   In viewer mode the detail view hides every edit control; the
+   matching API guard (X-Share-Role: viewer) refuses the writes too. */
+#detail.viewer .edit-only { display: none !important; }
+.viewer-badge {
+  background: #fef9c3;
+  border: 1px solid #facc15;
+  border-radius: 8px;
+  padding: 0.4rem 0.8rem;
+  margin: 0.6rem 0;
+}
+
 /* Phase 6 — advanced Studio outputs. */
 .data-table {
   border-collapse: collapse;

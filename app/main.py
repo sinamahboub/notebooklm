@@ -9,8 +9,12 @@
   verified citations, history, save-as-note, personalisation).
 - ``/api/notebooks/{id}/studio`` is the Studio API (phases 5–6: nine
   basic outputs plus five advanced outputs from the selected sources,
-  feedback, flashcard progress and quiz attempts). Export routers are
-  added by their own phases.
+  feedback, flashcard progress and quiz attempts).
+- ``/api/search`` is the phase-7 global search (notebooks, sources and
+  notes by text). ``/api/notebooks/{id}/shares`` records the sharing
+  role (viewer/editor); ``/api/notebooks/{id}/notes`` lists notes and
+  converts a note into a source; ``/api/notebooks/{id}/export.md``
+  downloads the whole notebook as Markdown.
 
 The lifespan hook creates the ``data`` directory and the tables for a
 fresh local database; versioned schema changes are owned by Alembic.
@@ -24,7 +28,7 @@ from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from app.api import chat, notebooks, sources, studio
+from app.api import chat, notebooks, notes, search, shares, sources, studio
 from app.core.config import get_settings
 from app.core.database import engine
 from app.models import Base
@@ -48,6 +52,9 @@ app.include_router(notebooks.router)
 app.include_router(sources.router)
 app.include_router(chat.router)
 app.include_router(studio.router)
+app.include_router(shares.router)
+app.include_router(search.router)
+app.include_router(notes.router)
 
 
 @app.get("/health")

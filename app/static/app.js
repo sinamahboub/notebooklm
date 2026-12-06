@@ -8,6 +8,45 @@ let viewMode = localStorage.getItem("nb-view") || "list";
 
 const $ = (id) => document.getElementById(id);
 
+// Phase 7 — sharing roles + viewer mode. A request that acts with the
+// viewer role identifies itself with the X-Share-Role header; the API
+// refuses every write for such requests (403), and the detail view
+// hides the edit controls with the "viewer" class (see style.css).
+function viewerKey() {
+  return currentNotebook ? `nb-viewer-${currentNotebook.id}` : null;
+}
+
+function isViewerMode() {
+  return !!currentNotebook && localStorage.getItem(viewerKey()) === "1";
+}
+
+function applyViewerMode() {
+  if (!currentNotebook) return;
+  $("detail").classList.toggle("viewer", isViewerMode());
+  $("viewer-toggle").textContent = isViewerMode()
+    ? "بازگشت به حالت ویرایش"
+    : "مشاهده به‌عنوان بیننده";
+  if (isViewerMode()) {
+    $("share-status").textContent =
+      "در حالت بیننده هستی: ویرایش پنهان است و سرور هم نوشتن را رد می‌کند.";
+  }
+}
+
+const nativeFetch = window.fetch.bind(window);
+window.fetch = (input, init = {}) => {
+  const url = typeof input === "string" ? input : input.url;
+  if (
+    currentNotebook &&
+    isViewerMode() &&
+    url.startsWith(`/api/notebooks/${currentNotebook.id}/`)
+  ) {
+    const headers = new Headers(init.headers || {});
+    headers.set("X-Share-Role", "viewer");
+    init = { ...init, headers };
+  }
+  return nativeFetch(input, init);
+};
+
 function showError(el, message) {
   el.textContent = message;
   el.hidden = false;
@@ -90,6 +129,9 @@ async function openNotebook(id) {
     await loadChatHistory();
     await loadCustomization();
     await loadStudio();
+    await loadShares();
+    await loadNotes();
+    applyViewerMode();
   } catch (err) {
     showError($("form-error"), err.message);
   }
@@ -117,6 +159,7 @@ async function loadSources() {
 
       const select = document.createElement("input");
       select.type = "checkbox";
+      select.className = "edit-only";
       select.checked = src.selected;
       select.title = "انتخاب برای چت";
       select.addEventListener("change", async () => {
@@ -158,14 +201,14 @@ async function loadSources() {
       guideBtn.addEventListener("click", () => showGuide(src.id, src.title));
       const starBtn = document.createElement("button");
       starBtn.type = "button";
-      starBtn.className = "btn-secondary";
+      starBtn.className = "btn-secondary edit-only";
       starBtn.textContent = src.starred ? "برداشتن نشان" : "نشان‌کردن";
       starBtn.addEventListener("click", async () => {
         await patchSource(src.id, { starred: !src.starred });
       });
       const renameBtn = document.createElement("button");
       renameBtn.type = "button";
-      renameBtn.className = "btn-secondary";
+      renameBtn.className = "btn-secondary edit-only";
       renameBtn.textContent = "تغییر نام";
       renameBtn.addEventListener("click", async () => {
         const next = prompt("نام تازه منبع:", src.title);
@@ -173,9 +216,16 @@ async function loadSources() {
           await patchSource(src.id, { title: next.trim() });
         }
       });
+      const copyBtn = document.createElement("button");
+      copyBtn.type = "button";
+      copyBtn.className = "btn-secondary edit-only";
+      copyBtn.textContent = "کپی به دفترچه دیگر";
+      copyBtn.addEventListener("click", async () => {
+        await copySourceToNotebook(src);
+      });
       const delBtn = document.createElement("button");
       delBtn.type = "button";
-      delBtn.className = "btn-danger";
+      delBtn.className = "btn-danger edit-only";
       delBtn.textContent = "حذف";
       delBtn.addEventListener("click", async () => {
         if (!confirm(`منبع «${src.title}» حذف شود؟`)) return;
@@ -189,7 +239,7 @@ async function loadSources() {
         }
         await loadSources();
       });
-      actions.append(guideBtn, starBtn, renameBtn, delBtn);
+      actions.append(guideBtn, starBtn, renameBtn, copyBtn, delBtn);
 
       li.append(select, body, actions);
       list.appendChild(li);
@@ -892,7 +942,7 @@ function renderStudioOutput(out) {
   const li = el("li", null, "studio-item");
   const head = el("div", null, "toolbar");
   head.appendChild(el("h4", `${studioKindLabel(out.kind)} — ${out.title}`));
-  const delBtn = el("button", "حذف", "btn-danger");
+  const delBtn = el("button", "حذف", "btn-danger edit-only");
   delBtn.type = "button";
   delBtn.addEventListener("click", async () => {
     if (!confirm(`خروجی «${out.title}» حذف شود؟`)) return;
@@ -979,7 +1029,7 @@ function renderFeedback(out) {
   const row = el("div", null, "actions");
   row.appendChild(el("span", "این خروجی مفید بود؟", "muted"));
   for (const [value, label] of [["up", "👍"], ["down", "👎"]]) {
-    const btn = el("button", label, "btn-secondary");
+    const btn = el("button", label, "btn-secondary edit-only");
     btn.type = "button";
     btn.setAttribute("aria-pressed", String(out.feedback === value));
     btn.addEventListener("click", async () => {
@@ -1055,10 +1105,10 @@ function renderFlashcards(body, out) {
     state.flipped = false;
     loadStudio();
   });
-  const knownBtn = el("button", "بلدم ✓", "btn-secondary");
+  const knownBtn = el("button", "بلدم ✓", "btn-secondary edit-only");
   knownBtn.type = "button";
   knownBtn.addEventListener("click", () => postFlashcard(out, state, true));
-  const unknownBtn = el("button", "هنوز نه", "btn-secondary");
+  const unknownBtn = el("button", "هنوز نه", "btn-secondary edit-only");
   unknownBtn.type = "button";
   unknownBtn.addEventListener("click", () => postFlashcard(out, state, false));
   nav.append(prevBtn, nextBtn, knownBtn, unknownBtn);
@@ -1111,7 +1161,7 @@ function renderQuiz(body, out) {
   });
   const result = el("p", null, "muted");
   body.appendChild(result);
-  const submitBtn = el("button", "ثبت پاسخ‌ها و دیدن نمره");
+  const submitBtn = el("button", "ثبت پاسخ‌ها و دیدن نمره", "edit-only");
   submitBtn.type = "button";
   submitBtn.addEventListener("click", async () => {
     const answers = questions.map((_, qi) => state.answers[qi] ?? 0);
@@ -1350,6 +1400,251 @@ $("studio-form").addEventListener("submit", async (event) => {
     if (!res.ok) throw await apiError(res, "ساختن خروجی ممکن نشد.");
     $("studio-instruction").value = "";
     await loadStudio();
+  } catch (err) {
+    showError(errorEl, err.message);
+  }
+});
+
+
+// Phase 7 — global search, sharing roles, notes, Markdown export.
+// Server data is inserted with textContent only, like the rest of this file.
+
+function sharesBase() {
+  return `/api/notebooks/${currentNotebook.id}/shares`;
+}
+
+function notesBase() {
+  return `/api/notebooks/${currentNotebook.id}/notes`;
+}
+
+function shareRoleLabel(role) {
+  return role === "editor" ? "ویرایشگر" : "بیننده";
+}
+
+async function loadShares() {
+  const list = $("share-list");
+  if (!currentNotebook) return;
+  try {
+    const res = await fetch(sharesBase());
+    if (!res.ok) throw await apiError(res, "بارگذاری اشتراک ممکن نشد.");
+    const items = await res.json();
+    list.replaceChildren();
+    if (!items.length) {
+      const li = document.createElement("li");
+      li.className = "muted";
+      li.textContent = "هنوز نقشی برای این دفترچه ثبت نشده است.";
+      list.appendChild(li);
+      if (!isViewerMode()) $("share-status").textContent = "";
+      return;
+    }
+    for (const share of items) {
+      const li = document.createElement("li");
+      li.className = "source-item";
+      const body = document.createElement("div");
+      body.className = "source-body";
+      const title = document.createElement("strong");
+      title.textContent = `نقش ثبت‌شده: ${shareRoleLabel(share.role)}`;
+      body.appendChild(title);
+      const meta = document.createElement("small");
+      meta.textContent =
+        share.role === "viewer"
+          ? "فقط خواندن — ویرایش از راه API هم رد می‌شود."
+          : "خواندن و ویرایش.";
+      body.appendChild(meta);
+      const delBtn = document.createElement("button");
+      delBtn.type = "button";
+      delBtn.className = "btn-danger edit-only";
+      delBtn.textContent = "حذف نقش";
+      delBtn.addEventListener("click", async () => {
+        const del = await fetch(`${sharesBase()}/${share.id}`, {
+          method: "DELETE",
+        });
+        if (!del.ok) {
+          showError($("source-error"), "حذف نقش ممکن نشد.");
+          return;
+        }
+        await loadShares();
+      });
+      li.append(body, delBtn);
+      list.appendChild(li);
+    }
+    if (!isViewerMode()) {
+      $("share-status").textContent =
+        "این دفترچه با نقش بالا به اشتراک گذاشته شده است.";
+    }
+  } catch (err) {
+    showError($("source-error"), err.message);
+  }
+}
+
+$("share-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!currentNotebook) return;
+  const errorEl = $("source-error");
+  errorEl.hidden = true;
+  try {
+    const res = await fetch(sharesBase(), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ role: $("share-role").value }),
+    });
+    if (!res.ok) throw await apiError(res, "ثبت نقش ممکن نشد.");
+    $("share-status").textContent = "نقش اشتراک ثبت شد.";
+    await loadShares();
+  } catch (err) {
+    showError(errorEl, err.message);
+  }
+});
+
+$("viewer-toggle").addEventListener("click", async () => {
+  if (!currentNotebook) return;
+  const key = viewerKey();
+  if (isViewerMode()) {
+    localStorage.removeItem(key);
+  } else {
+    localStorage.setItem(key, "1");
+  }
+  applyViewerMode();
+  await loadSources();
+  await loadStudio();
+});
+
+$("action-export").addEventListener("click", () => {
+  if (!currentNotebook) return;
+  window.location.href = `/api/notebooks/${currentNotebook.id}/export.md`;
+});
+
+async function loadNotes() {
+  const list = $("note-list");
+  if (!currentNotebook) return;
+  try {
+    const res = await fetch(notesBase());
+    if (!res.ok) throw await apiError(res, "بارگذاری یادداشت‌ها ممکن نشد.");
+    const items = await res.json();
+    list.replaceChildren();
+    if (!items.length) {
+      list.appendChild(el("li", "هنوز یادداشتی نیست.", "muted"));
+      return;
+    }
+    for (const note of items) {
+      const li = document.createElement("li");
+      li.className = "source-item";
+      const body = document.createElement("div");
+      body.className = "source-body";
+      if (note.title) {
+        const title = document.createElement("strong");
+        title.textContent = note.title;
+        body.appendChild(title);
+      }
+      const content = document.createElement("small");
+      content.textContent = note.content;
+      body.appendChild(content);
+      const convertBtn = document.createElement("button");
+      convertBtn.type = "button";
+      convertBtn.className = "btn-secondary edit-only";
+      convertBtn.textContent = "تبدیل به منبع";
+      convertBtn.addEventListener("click", async () => {
+        if (!confirm("این یادداشت به منبع متنی تبدیل و از فهرست یادداشت‌ها حذف شود؟")) return;
+        const res = await fetch(`${notesBase()}/${note.id}/to-source`, {
+          method: "POST",
+        });
+        if (!res.ok) {
+          showError($("source-error"), "تبدیل یادداشت ممکن نشد.");
+          return;
+        }
+        await loadNotes();
+        await loadSources();
+      });
+      li.append(body, convertBtn);
+      list.appendChild(li);
+    }
+  } catch (err) {
+    showError($("source-error"), err.message);
+  }
+}
+
+async function copySourceToNotebook(src) {
+  const errorEl = $("source-error");
+  errorEl.hidden = true;
+  try {
+    const res = await fetch("/api/notebooks?sort=updated");
+    if (!res.ok) throw await apiError(res, "بارگذاری دفترچه‌ها ممکن نشد.");
+    const notebooks = await res.json();
+    const targets = notebooks.filter((nb) => nb.id !== currentNotebook.id);
+    if (!targets.length) {
+      showError(errorEl, "دفترچه دیگری برای کپی نیست.");
+      return;
+    }
+    const lines = targets
+      .map((nb, i) => `${i + 1} — ${nb.title}`)
+      .join("\n");
+    const choice = prompt(`کپی «${src.title}» به کدام دفترچه؟\n${lines}`);
+    if (!choice) return;
+    const index = Number(choice.trim()) - 1;
+    if (!Number.isInteger(index) || index < 0 || index >= targets.length) {
+      showError(errorEl, "شماره دفترچه معتبر نیست.");
+      return;
+    }
+    const copyRes = await fetch(`${sourcesBase()}/${src.id}/copy`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ target_notebook_id: targets[index].id }),
+    });
+    if (!copyRes.ok) throw await apiError(copyRes, "کپی منبع ممکن نشد.");
+    $("custom-status").textContent =
+      `منبع به دفترچه «${targets[index].title}» کپی شد.`;
+  } catch (err) {
+    showError(errorEl, err.message);
+  }
+}
+
+$("global-search-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const errorEl = $("global-search-error");
+  errorEl.hidden = true;
+  const list = $("global-search-results");
+  const q = $("global-search").value.trim();
+  if (!q) return;
+  try {
+    const res = await fetch(`/api/search?q=${encodeURIComponent(q)}`);
+    if (!res.ok) throw await apiError(res, "جستجوی سراسری ممکن نشد.");
+    const data = await res.json();
+    list.replaceChildren();
+    const total =
+      data.notebooks.length + data.sources.length + data.notes.length;
+    if (!total) {
+      list.appendChild(el("li", "چیزی پیدا نشد.", "muted"));
+      return;
+    }
+    const addGroup = (label, hits, openId) => {
+      if (!hits.length) return;
+      list.appendChild(el("li", `${label} (${hits.length.toLocaleString("fa-IR")})`, "muted"));
+      for (const hit of hits) {
+        const li = document.createElement("li");
+        li.className = "source-item";
+        const body = document.createElement("div");
+        body.className = "source-body";
+        const title = document.createElement("strong");
+        title.textContent = hit.title || "(بدون عنوان)";
+        body.appendChild(title);
+        const meta = document.createElement("small");
+        const where = hit.notebook_title
+          ? `دفترچه «${hit.notebook_title}» — `
+          : "";
+        meta.textContent = where + (hit.snippet || hit.description || "");
+        body.appendChild(meta);
+        const openBtn = document.createElement("button");
+        openBtn.type = "button";
+        openBtn.className = "btn-secondary";
+        openBtn.textContent = "باز کردن دفترچه";
+        openBtn.addEventListener("click", () => openNotebook(openId(hit)));
+        li.append(body, openBtn);
+        list.appendChild(li);
+      }
+    };
+    addGroup("دفترچه‌ها", data.notebooks, (hit) => hit.id);
+    addGroup("منابع", data.sources, (hit) => hit.notebook_id);
+    addGroup("یادداشت‌ها", data.notes, (hit) => hit.notebook_id);
   } catch (err) {
     showError(errorEl, err.message);
   }
