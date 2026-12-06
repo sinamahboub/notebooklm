@@ -7,7 +7,9 @@
   adds web, YouTube, image OCR, audio + transcript and discovery).
 - ``/api/notebooks/{id}/chat`` is the phase-3 chat API (ask with
   verified citations, history, save-as-note, personalisation).
-  Studio/export routers are added by their own phases.
+- ``/api/notebooks/{id}/studio`` is the phase-5 Studio API (nine basic
+  outputs from the selected sources, feedback, flashcard progress and
+  quiz attempts). Export routers are added by their own phases.
 
 The lifespan hook creates the ``data`` directory and the tables for a
 fresh local database; versioned schema changes are owned by Alembic.
@@ -21,7 +23,7 @@ from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from app.api import chat, notebooks, sources
+from app.api import chat, notebooks, sources, studio
 from app.core.config import get_settings
 from app.core.database import engine
 from app.models import Base
@@ -44,6 +46,7 @@ templates = Jinja2Templates(directory=BASE_DIR / "templates")
 app.include_router(notebooks.router)
 app.include_router(sources.router)
 app.include_router(chat.router)
+app.include_router(studio.router)
 
 
 @app.get("/health")
