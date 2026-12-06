@@ -1,4 +1,4 @@
-"""Pydantic schemas for Studio outputs (phase 5)."""
+"""Pydantic schemas for Studio outputs (phases 5–6)."""
 
 from datetime import datetime
 from typing import Literal
@@ -18,6 +18,11 @@ StudioKind = Literal[
     "timeline",
     "faq",
     "briefing_doc",
+    "data_table",
+    "slide_deck",
+    "report",
+    "infographic",
+    "video_review",
 ]
 
 

@@ -1,7 +1,9 @@
 """StudioOutput — one generated Studio output for a notebook (phase 5).
 
-``kind`` is one of the nine basic Studio kinds: summary, study_guide,
-flashcards, quiz, audio_review, mind_map, timeline, faq, briefing_doc.
+``kind`` is one of the fourteen Studio kinds: the nine basic kinds
+(summary, study_guide, flashcards, quiz, audio_review, mind_map,
+timeline, faq, briefing_doc) plus the five advanced kinds of phase 6
+(data_table, slide_deck, report, infographic, video_review).
 
 ``content`` is a JSON document whose shape depends on ``kind`` (see
 ``app.services.studio_service``); every sentence inside it is copied
@@ -11,6 +13,10 @@ quiz best score in ``content["best_score"]`` — both are updated in
 place by the flashcard-progress and quiz-attempt endpoints, so the
 stored JSON is always the current state. ``feedback`` is the user's
 thumbs up/down on the whole output (``"up"`` / ``"down"`` / None).
+
+The video review (phase 6) is slides + narration text only:
+``content["video_rendered"]`` is always False — no real video file is
+ever rendered, by Sina's decision.
 """
 
 from sqlalchemy import JSON, ForeignKey, String, Text
@@ -28,6 +34,11 @@ STUDIO_KINDS = (
     "timeline",
     "faq",
     "briefing_doc",
+    "data_table",
+    "slide_deck",
+    "report",
+    "infographic",
+    "video_review",
 )
 
 STUDIO_KIND_LABELS = {
@@ -40,6 +51,11 @@ STUDIO_KIND_LABELS = {
     "timeline": "خط زمانی",
     "faq": "پرسش‌های پرتکرار",
     "briefing_doc": "سند توجیهی",
+    "data_table": "جدول داده‌ها",
+    "slide_deck": "ارائه اسلایدی",
+    "report": "گزارش",
+    "infographic": "اینفوگرافیک",
+    "video_review": "مرور ویدیویی",
 }
 
 
