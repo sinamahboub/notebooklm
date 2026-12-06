@@ -59,3 +59,75 @@ button:hover { background: var(--green-dark); }
 .notebook-list .pin { color: var(--green-dark); }
 .notebook-list small { color: var(--muted); display: block; }
 a { color: var(--green-dark); }
+
+/* Phase 2 — toolbar, grid view, detail, sources, guide. */
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+}
+.toolbar h2 { margin: 0; margin-inline-end: auto; }
+.toolbar input[type="text"] { flex: 1 1 160px; }
+select, textarea {
+  font: inherit;
+  padding: 0.6rem 0.8rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--ink);
+}
+.view-toggle { display: flex; gap: 0.4rem; }
+.btn-secondary { background: #e5e7eb; color: var(--ink); }
+.btn-secondary:hover { background: #d1d5db; }
+.btn-secondary[aria-pressed="true"] { background: var(--green); color: #fff; }
+.btn-danger { background: #dc2626; }
+.btn-danger:hover { background: #b91c1c; }
+
+.notebook-list.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 0.8rem;
+}
+.notebook-list.grid li {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 0.8rem;
+}
+.nb-open {
+  all: unset;
+  display: block;
+  width: 100%;
+  cursor: pointer;
+  text-align: start;
+}
+.nb-open strong { display: block; }
+.nb-open small { color: var(--muted); display: block; }
+
+.actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.6rem 0; }
+.actions button { padding: 0.4rem 0.8rem; font-size: 0.9rem; }
+
+.source-list { list-style: none; margin: 0; padding: 0; }
+.source-item {
+  display: flex;
+  gap: 0.7rem;
+  align-items: flex-start;
+  padding: 0.7rem 0;
+  border-bottom: 1px solid var(--border);
+}
+.source-item:last-child { border-bottom: none; }
+.source-item input[type="checkbox"] { margin-top: 0.4rem; accent-color: var(--green); }
+.source-body { flex: 1; min-width: 0; }
+.source-body strong { display: block; }
+.source-body small { color: var(--muted); display: block; }
+
+.guide {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 1rem 1.25rem;
+  margin: 1rem 0;
+}
+.guide h3, .guide h4 { margin: 0.6rem 0 0.3rem; }
+.guide ul { margin: 0.3rem 0; padding-inline-start: 1.2rem; }
+

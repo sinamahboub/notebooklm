@@ -24,10 +24,62 @@
     </section>
 
     <section class="card">
-      <h2>دفترچه‌ها</h2>
+      <div class="toolbar">
+        <h2>دفترچه‌ها</h2>
+        <input id="search" type="text" placeholder="جستجو در عنوان و توضیح…" maxlength="200">
+        <select id="sort" aria-label="مرتب‌سازی">
+          <option value="updated">تازه‌ترین به‌روزرسانی</option>
+          <option value="created">تازه‌ترین ساخت</option>
+          <option value="title">عنوان (الفبا)</option>
+        </select>
+        <div class="view-toggle" role="group" aria-label="نما">
+          <button id="view-list" type="button" class="btn-secondary" aria-pressed="true">فهرستی</button>
+          <button id="view-grid" type="button" class="btn-secondary" aria-pressed="false">شبکه‌ای</button>
+        </div>
+      </div>
       <ul id="notebook-list" class="notebook-list">
         <li class="muted">در حال بارگذاری…</li>
       </ul>
+    </section>
+
+    <section id="detail" class="card" hidden>
+      <div class="toolbar">
+        <h2 id="detail-title"></h2>
+        <button id="detail-close" type="button" class="btn-secondary">بستن</button>
+      </div>
+      <p id="detail-description" class="muted"></p>
+      <div class="actions">
+        <button id="action-pin" type="button" class="btn-secondary">سنجاق</button>
+        <button id="action-rename" type="button" class="btn-secondary">تغییر نام</button>
+        <button id="action-copy" type="button" class="btn-secondary">کپی دفترچه</button>
+        <button id="action-summary" type="button" class="btn-secondary">خلاصه دفترچه</button>
+        <button id="action-delete" type="button" class="btn-danger">حذف دفترچه</button>
+      </div>
+      <div id="notebook-summary" class="guide" hidden></div>
+
+      <h3>افزودن منبع</h3>
+      <form id="upload-form">
+        <label class="muted">فایل (PDF، متن، MD، Word، پاورپوینت، اکسل، EPUB، CSV — حداکثر ۲۰ مگابایت)</label>
+        <input id="file-input" type="file" accept=".pdf,.txt,.md,.docx,.pptx,.xlsx,.epub,.csv" required>
+        <button type="submit">آپلود و استخراج متن</button>
+      </form>
+      <form id="text-form">
+        <input id="text-title" type="text" placeholder="عنوان متن…" maxlength="200" required>
+        <textarea id="text-body" placeholder="متن را اینجا بچسبان…" rows="4" maxlength="200000" required></textarea>
+        <button type="submit">افزودن متن به‌عنوان منبع</button>
+      </form>
+      <p id="source-error" class="error" hidden></p>
+
+      <h3>منابع</h3>
+      <div class="actions">
+        <button id="select-all" type="button" class="btn-secondary">انتخاب همه</button>
+        <button id="select-none" type="button" class="btn-secondary">انتخاب هیچ‌کدام</button>
+      </div>
+      <ul id="source-list" class="source-list">
+        <li class="muted">منبعی نیست.</li>
+      </ul>
+
+      <div id="guide-panel" class="guide" hidden></div>
     </section>
 
     <footer class="muted">
