@@ -348,6 +348,38 @@ class SourceService:
         self.db.commit()
         return count
 
+    # -- copy ----------------------------------------------------------
+    def copy_to_notebook(
+        self, notebook_id: int, source_id: int, target_notebook_id: int
+    ) -> Source:
+        """Copy a source into another notebook (phase 7).
+
+        An uploaded file is copied to a new random name so deleting the
+        source in one notebook never removes the other notebook's file.
+        """
+        source = self._get_source(notebook_id, source_id)
+        self._get_notebook(target_notebook_id)
+        stored = source.file_path
+        if stored:
+            src_path = self.uploads_dir / stored
+            if src_path.is_file():
+                new_name = f"{uuid.uuid4().hex}{Path(stored).suffix}"
+                (self.uploads_dir / new_name).write_bytes(src_path.read_bytes())
+                stored = new_name
+            else:
+                stored = None  # original file gone; keep the text only
+        copy = Source(
+            notebook_id=target_notebook_id,
+            kind=source.kind,
+            title=source.title,
+            content_text=source.content_text,
+            original_name=source.original_name,
+            file_path=stored,
+            selected=source.selected,
+            starred=source.starred,
+        )
+        return self._save(copy)
+
     # -- delete ----------------------------------------------------------
     def delete(self, notebook_id: int, source_id: int) -> None:
         source = self._get_source(notebook_id, source_id)

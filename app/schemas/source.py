@@ -94,6 +94,12 @@ class SelectAllRequest(BaseModel):
     selected: bool
 
 
+class SourceCopyRequest(BaseModel):
+    """Copy a source into another notebook (phase 7)."""
+
+    target_notebook_id: int = Field(gt=0)
+
+
 class SourceOut(BaseModel):
     id: int
     notebook_id: int
