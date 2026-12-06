@@ -125,20 +125,53 @@ built inside the tests, so no binary fixtures live in git.
   carry an "add as source" button. Web and YouTube sources are readable
   by the source guide and by chat, like every other source.
 
+## Phase 5 — Studio basics (nine outputs)
+
+- **Outputs** (`POST /api/notebooks/{id}/studio`, `kind` + optional
+  `custom_instruction`): summary, study guide, flashcards, quiz,
+  audio review, mind map, timeline, FAQ and briefing doc — all
+  generated only from the notebook's selected sources. Generation is
+  extractive and rule-based (top sentences by keyword overlap, verified
+  word-for-word against their source), so no content is invented and
+  the pipeline works with Ollama down. A custom instruction is stored
+  on the output and applied as a focus (its words boost matching
+  sentences; "خلاصه/مختصر" asks for fewer items, "مفصل/کامل" for more).
+- **Honest refusals:** an empty notebook, no selected sources, or too
+  little text for the kind all return a short Persian 422 instead of
+  a made-up output. The timeline finds years in the sources; when no
+  date exists it lists the key events in source order and says so.
+- **Feedback** (`POST .../studio/{id}/feedback`): thumbs up/down per
+  output, stored on the row. **Flashcards** (`POST
+  .../studio/{id}/flashcards/{index}`): known/not-yet per card with a
+  progress bar, stored in the output JSON. **Quiz** (`POST
+  .../studio/{id}/quiz/attempt`): four options per question, one
+  correct answer from the sources; each attempt returns the score and
+  the best score is kept only when beaten.
+- **Audio review:** a two-speaker dialogue script (سارا and آرش) built
+  from the sources' key sentences; the UI plays it with the browser's
+  SpeechSynthesis (two voices when available). No audio file is ever
+  created — a real TTS voice is out of scope for the local setup.
+- **UI:** the notebook detail view gains a Studio section with a kind
+  picker, a custom-instruction box, and per-kind rendering (flashcard
+  flip + «بلدم / هنوز نه» + progress bar, quiz options + score +
+  best score, audio play/stop, expandable mind map, timeline, FAQ
+  accordion, briefing doc). All server data is inserted with
+  `textContent` only.
+
 ## Layout
 
 ```
 app/
   main.py            # FastAPI entrypoint, /health, home page
   core/              # config (.env), database, security helpers
-  models/            # Notebook, Source, Note, ChatMessage, Share
+  models/           # Notebook, Source, Note, ChatMessage, Share, StudioOutput
   schemas/           # Pydantic request/response models
-  api/               # notebooks + sources routers (chat/studio/export follow)
+  api/               # notebooks + sources + chat + studio routers (export follows)
   services/          # notebook, source, source-guide services (business logic)
   providers/         # ai_provider.py (abstract) + ollama_provider.py
   extractors/        # text extractors: pdf, docx, pptx, xlsx, epub, csv, text
   templates/ static/ # Persian RTL UI (Jinja2 + plain JS)
-alembic/             # migrations (0001 creates all five tables)
+alembic/             # migrations (0001 creates five tables, 0002 adds studio_outputs)
 tests/               # pytest suite
 data/                # SQLite database + uploads (not in git)
 ```
@@ -159,7 +192,7 @@ data/                # SQLite database + uploads (not in git)
 - Phase 2 — notebooks CRUD + file/text sources + source guide ✅
 - Phase 3 — chat with word-for-word citations + notebook personalisation ✅
 - Phase 4 — web/YouTube/image/audio sources + web discovery ✅
-- Phase 5 — Studio basics (summary, study guide, flashcards, quiz, ...)
-- Phase 6 — Studio advanced (slides, video/audio overviews, reports)
+- Phase 5 — Studio basics (summary, study guide, flashcards, quiz, audio review, mind map, timeline, FAQ, briefing doc) ✅
+- Phase 6 — Studio advanced (data table, slides, video overview, report, infographic)
 - Phase 7 — sharing, search, full Markdown export
 - Phase 8 — end-to-end QA + final README
