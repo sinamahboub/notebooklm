@@ -5,9 +5,11 @@ sources you provide**, with word-for-word citations to the exact source
 sentence. Built with Python, FastAPI and SQLAlchemy, running fully offline
 on your own machine with a local Ollama model.
 
-> Phase 1 covers the foundation only: project scaffold, database models,
+> Phase 1 built the foundation: project scaffold, database models,
 > the AI provider abstraction, the notebooks API and a Persian RTL home
-> page. Sources, chat, Studio outputs and sharing land in phases 2–8.
+> page. Phase 2 adds notebooks CRUD (copy, search, sort, summary),
+> file/text sources and the rule-based source guide. Chat, Studio
+> outputs and sharing land in phases 3–8.
 
 ## Stack
 
@@ -39,7 +41,29 @@ pytest -q
 
 Tests run against a temporary SQLite database only — never against the
 real `data/notebooklm.db` and never against a live Ollama model. The
-Ollama provider is tested with a mocked HTTP transport.
+Ollama provider is tested with a mocked HTTP transport. Upload tests
+use a temporary uploads directory; sample files for every format are
+built inside the tests, so no binary fixtures live in git.
+
+## Phase 2 — notebooks, sources, source guide
+
+- **Notebooks:** create/rename/delete/copy, description, colour, pin,
+  search (`?q=`) and sort (`?sort=updated|created|title`), grid/list
+  view, and a rule-based notebook summary (`GET /api/notebooks/{id}/summary`).
+- **Sources:** pasted text plus file upload for 8 formats — PDF, text,
+  Markdown, Word, PowerPoint, Excel, EPUB, CSV — with text extraction
+  in `app/extractors/` (EPUB uses the standard library only; the rest
+  use pypdf, python-docx, python-pptx and openpyxl). Uploads are capped
+  at 20 MB, the extension whitelist is enforced, and PDF/ZIP-based
+  files are checked against their magic bytes before any parser runs.
+  Uploaded files live under `data/uploads/` with random names; deleting
+  a source removes its file, and copying a notebook copies the files.
+- **Source guide** (`GET .../sources/{id}/guide`): summary, key points,
+  keywords and table of contents — computed from the text by rule, not
+  by the 0.5B model, so it works even when Ollama is down. A scanned
+  PDF with no text layer stores empty text (OCR lands in phase 4).
+- **Source management:** select all/none, star, rename, delete; the
+  home page opens a notebook detail view with all of the above.
 
 ## Layout
 
@@ -49,10 +73,10 @@ app/
   core/              # config (.env), database, security helpers
   models/            # Notebook, Source, Note, ChatMessage, Share
   schemas/           # Pydantic request/response models
-  api/               # notebooks router (sources/chat/studio/export follow)
-  services/          # notebook service (business logic)
+  api/               # notebooks + sources routers (chat/studio/export follow)
+  services/          # notebook, source, source-guide services (business logic)
   providers/         # ai_provider.py (abstract) + ollama_provider.py
-  extractors/        # text extractors (phases 2 and 4)
+  extractors/        # text extractors: pdf, docx, pptx, xlsx, epub, csv, text
   templates/ static/ # Persian RTL UI (Jinja2 + plain JS)
 alembic/             # migrations (0001 creates all five tables)
 tests/               # pytest suite
@@ -72,7 +96,7 @@ data/                # SQLite database + uploads (not in git)
 
 ## Roadmap
 
-- Phase 2 — notebooks CRUD + file/text sources + source guide
+- Phase 2 — notebooks CRUD + file/text sources + source guide ✅
 - Phase 3 — chat with word-for-word citations + notebook personalisation
 - Phase 4 — web/YouTube/image/audio sources + web discovery
 - Phase 5 — Studio basics (summary, study guide, flashcards, quiz, ...)
