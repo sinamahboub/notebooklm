@@ -8,8 +8,9 @@ on your own machine with a local Ollama model.
 > Phase 1 built the foundation: project scaffold, database models,
 > the AI provider abstraction, the notebooks API and a Persian RTL home
 > page. Phase 2 adds notebooks CRUD (copy, search, sort, summary),
-> file/text sources and the rule-based source guide. Chat, Studio
-> outputs and sharing land in phases 3–8.
+> file/text sources and the rule-based source guide. Phase 3 adds chat
+> with word-for-word citations, history, save-as-note and notebook
+> personalisation. Studio outputs and sharing land in phases 4–8.
 
 ## Stack
 
@@ -65,6 +66,32 @@ built inside the tests, so no binary fixtures live in git.
 - **Source management:** select all/none, star, rename, delete; the
   home page opens a notebook detail view with all of the above.
 
+## Phase 3 — chat with citations + personalisation
+
+- **Chat** (`POST /api/notebooks/{id}/chat`): answers only from the
+  notebook's selected sources. Sentences are scored against the
+  question by meaningful-word overlap and quoted word-for-word; every
+  citation is verified by a text match against its own source before it
+  is returned, so a citation can never point at the wrong sentence.
+  The 0.5B model is deliberately not used to produce citations.
+- **Honest refusals:** an empty notebook, no selected sources, or a
+  question the sources do not answer all get a short Persian reply
+  ("not in the sources") instead of an invented answer — and the
+  refusal is stored in the chat history like any other turn.
+- **Follow-ups, copy, save-as-note:** each answer carries suggested
+  questions drawn from the sources' keywords; the UI can copy the
+  answer or save it as a note (`created_from="chat"`; turning a note
+  into a source lands in phase 4).
+- **History** (`GET`/`DELETE .../chat`): every turn is stored per
+  notebook and can be cleared. **Personalisation**
+  (`GET`/`PUT .../chat/customization`): a custom instruction changes
+  the chat tone — a short instruction caps the citations, a detailed
+  one allows more, a "simple language" one rewords the framing line.
+- **UI:** the notebook detail view gains a chat panel with clickable
+  citations (clicking one scrolls to and highlights its source),
+  suggested-question chips, history, and the custom-instruction form.
+  All server data is inserted with `textContent` only.
+
 ## Layout
 
 ```
@@ -97,7 +124,7 @@ data/                # SQLite database + uploads (not in git)
 ## Roadmap
 
 - Phase 2 — notebooks CRUD + file/text sources + source guide ✅
-- Phase 3 — chat with word-for-word citations + notebook personalisation
+- Phase 3 — chat with word-for-word citations + notebook personalisation ✅
 - Phase 4 — web/YouTube/image/audio sources + web discovery
 - Phase 5 — Studio basics (summary, study guide, flashcards, quiz, ...)
 - Phase 6 — Studio advanced (slides, video/audio overviews, reports)
