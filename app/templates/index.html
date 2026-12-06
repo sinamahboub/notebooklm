@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NotebookLM — دفترچه‌های پژوهشی</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <main class="container">
+    <header>
+      <h1>NotebookLM</h1>
+      <p class="subtitle">دفترچه پژوهشی محلی — پاسخ فقط از منابعی که خودت می‌دهی، با استناد دقیق.</p>
+    </header>
+
+    <section class="card">
+      <h2>دفترچه تازه</h2>
+      <form id="create-form">
+        <input id="title" type="text" placeholder="عنوان دفترچه…" maxlength="200" required>
+        <input id="description" type="text" placeholder="توضیح کوتاه (اختیاری)" maxlength="2000">
+        <button type="submit">ساختن دفترچه</button>
+      </form>
+      <p id="form-error" class="error" hidden></p>
+    </section>
+
+    <section class="card">
+      <h2>دفترچه‌ها</h2>
+      <ul id="notebook-list" class="notebook-list">
+        <li class="muted">در حال بارگذاری…</li>
+      </ul>
+    </section>
+
+    <footer class="muted">
+      <p>اجرای محلی با Ollama — <a href="/docs">مستندات API</a> · <a href="/health">وضعیت سامانه</a></p>
+    </footer>
+  </main>
+  <script src="/static/app.js"></script>
+</body>
+</html>
