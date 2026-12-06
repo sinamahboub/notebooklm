@@ -7,9 +7,10 @@
   adds web, YouTube, image OCR, audio + transcript and discovery).
 - ``/api/notebooks/{id}/chat`` is the phase-3 chat API (ask with
   verified citations, history, save-as-note, personalisation).
-- ``/api/notebooks/{id}/studio`` is the phase-5 Studio API (nine basic
-  outputs from the selected sources, feedback, flashcard progress and
-  quiz attempts). Export routers are added by their own phases.
+- ``/api/notebooks/{id}/studio`` is the Studio API (phases 5–6: nine
+  basic outputs plus five advanced outputs from the selected sources,
+  feedback, flashcard progress and quiz attempts). Export routers are
+  added by their own phases.
 
 The lifespan hook creates the ``data`` directory and the tables for a
 fresh local database; versioned schema changes are owned by Alembic.

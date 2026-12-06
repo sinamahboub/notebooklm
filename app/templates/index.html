@@ -136,7 +136,7 @@
       <p id="custom-status" class="muted"></p>
 
       <h3>استودیو</h3>
-      <p class="muted">نه خروجی پایه، فقط از منابع انتخاب‌شده ساخته می‌شوند؛ با دستور دلخواه و بازخورد مثبت/منفی. مرور صوتی فقط متن گفت‌وگوست و با صدای مرورگر پخش می‌شود — فایل صوتی ساخته نمی‌شود.</p>
+      <p class="muted">چهارده خروجی استودیو، فقط از منابع انتخاب‌شده ساخته می‌شوند؛ با دستور دلخواه و بازخورد مثبت/منفی. مرور صوتی فقط متن گفت‌وگوست و با صدای مرورگر پخش می‌شود — فایل صوتی ساخته نمی‌شود. مرور ویدیویی فقط اسلاید + متن روایت است — رندر واقعی ویدیو انجام نمی‌شود و فایل ویدیویی ساخته نمی‌شود.</p>
       <form id="studio-form">
         <select id="studio-kind" aria-label="نوع خروجی">
           <option value="summary">خلاصه</option>
@@ -148,6 +148,11 @@
           <option value="timeline">خط زمانی</option>
           <option value="faq">پرسش‌های پرتکرار</option>
           <option value="briefing_doc">سند توجیهی</option>
+          <option value="data_table">جدول داده‌ها</option>
+          <option value="slide_deck">ارائه اسلایدی</option>
+          <option value="report">گزارش</option>
+          <option value="infographic">اینفوگرافیک</option>
+          <option value="video_review">مرور ویدیویی</option>
         </select>
         <textarea id="studio-instruction" placeholder="دستور دلخواه برای این خروجی (اختیاری)…" rows="2" maxlength="2000"></textarea>
         <button type="submit">ساختن خروجی</button>

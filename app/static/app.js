@@ -816,9 +816,13 @@ $("discover-form").addEventListener("submit", async (event) => {
 });
 
 // Phase 5 — Studio: nine basic outputs from the selected sources.
-// Server data is inserted with textContent only, like the rest of this file.
+// Phase 6 adds five advanced outputs (data table, slide deck, report,
+// infographic, video review). Server data is inserted with textContent
+// only, like the rest of this file.
 // Audio review is a dialogue script played with the browser's
-// SpeechSynthesis — no audio file is created.
+// SpeechSynthesis — no audio file is created. Video review is slides +
+// narration text only — no real video is rendered and no video file
+// is created.
 
 function studioBase() {
   return `/api/notebooks/${currentNotebook.id}/studio`;
@@ -837,6 +841,11 @@ function studioKindLabel(kind) {
     timeline: "خط زمانی",
     faq: "پرسش‌های پرتکرار",
     briefing_doc: "سند توجیهی",
+    data_table: "جدول داده‌ها",
+    slide_deck: "ارائه اسلایدی",
+    report: "گزارش",
+    infographic: "اینفوگرافیک",
+    video_review: "مرور ویدیویی",
   };
   return labels[kind] || kind;
 }
@@ -952,6 +961,16 @@ function renderStudioContent(li, out) {
     addSection(body, "یافته‌های کلیدی", c.key_findings);
     addSection(body, "سؤال‌های باز", c.open_questions);
     addSection(body, "قدم‌های بعد", c.next_steps);
+  } else if (out.kind === "data_table") {
+    renderDataTable(body, out);
+  } else if (out.kind === "slide_deck") {
+    renderSlideDeck(body, out);
+  } else if (out.kind === "report") {
+    renderReport(body, out);
+  } else if (out.kind === "infographic") {
+    renderInfographic(body, out);
+  } else if (out.kind === "video_review") {
+    renderVideoReview(body, out);
   }
   li.appendChild(body);
 }
@@ -1110,6 +1129,165 @@ function renderQuiz(body, out) {
       `نمره: ${data.score.toLocaleString("fa-IR")} از ${data.total.toLocaleString("fa-IR")} — بهترین نمره: ${data.best_score.toLocaleString("fa-IR")}`;
   });
   body.appendChild(submitBtn);
+}
+
+function slideState(out) {
+  if (!studioState.has(out.id)) {
+    studioState.set(out.id, { slideIndex: 0 });
+  }
+  return studioState.get(out.id);
+}
+
+function renderSlideNav(body, out, total) {
+  const state = slideState(out);
+  body.appendChild(
+    el("p", `اسلاید ${state.slideIndex + 1} از ${total}`, "muted"),
+  );
+  const nav = el("div", null, "actions");
+  const prevBtn = el("button", "قبلی", "btn-secondary");
+  prevBtn.type = "button";
+  prevBtn.disabled = state.slideIndex === 0;
+  prevBtn.addEventListener("click", () => {
+    state.slideIndex = Math.max(0, state.slideIndex - 1);
+    loadStudio();
+  });
+  const nextBtn = el("button", "بعدی", "btn-secondary");
+  nextBtn.type = "button";
+  nextBtn.disabled = state.slideIndex >= total - 1;
+  nextBtn.addEventListener("click", () => {
+    state.slideIndex = Math.min(total - 1, state.slideIndex + 1);
+    loadStudio();
+  });
+  nav.append(prevBtn, nextBtn);
+  body.appendChild(nav);
+}
+
+function renderDataTable(body, out) {
+  const c = out.content || {};
+  const table = document.createElement("table");
+  table.className = "data-table";
+  const head = document.createElement("thead");
+  const headRow = document.createElement("tr");
+  for (const header of c.headers || []) {
+    headRow.appendChild(el("th", header));
+  }
+  head.appendChild(headRow);
+  table.appendChild(head);
+  const tbody = document.createElement("tbody");
+  for (const row of c.rows || []) {
+    const tr = document.createElement("tr");
+    for (const cell of row) tr.appendChild(el("td", cell));
+    tbody.appendChild(tr);
+  }
+  table.appendChild(tbody);
+  body.appendChild(table);
+  for (const [label, text] of [["CSV", c.csv], ["Markdown", c.markdown]]) {
+    if (!text) continue;
+    const details = el("details");
+    details.appendChild(el("summary", label));
+    const pre = el("pre", text, "studio-code");
+    details.appendChild(pre);
+    body.appendChild(details);
+  }
+}
+
+function renderSlideDeck(body, out) {
+  const slides = out.content.slides || [];
+  if (!slides.length) {
+    body.appendChild(el("p", "اسلایدی ساخته نشد.", "muted"));
+    return;
+  }
+  const state = slideState(out);
+  const slide = slides[state.slideIndex];
+  body.appendChild(el("h4", slide.title));
+  addList(body, slide.bullets);
+  if (slide.notes) {
+    body.appendChild(el("p", `یادداشت سخنران: ${slide.notes}`, "muted"));
+  }
+  renderSlideNav(body, out, slides.length);
+}
+
+function renderReport(body, out) {
+  const c = out.content || {};
+  body.appendChild(el("h4", c.title));
+  if (c.style) {
+    body.appendChild(
+      el("p", c.style === "blog" ? "سبک: مقاله وبلاگی" : "سبک: گزارش پژوهشی", "muted"),
+    );
+  }
+  if (c.introduction) body.appendChild(el("p", c.introduction));
+  for (const section of c.sections || []) {
+    body.appendChild(el("h4", section.heading));
+    for (const paragraph of section.paragraphs || []) {
+      body.appendChild(el("p", paragraph));
+    }
+  }
+  if (c.conclusion) {
+    body.appendChild(el("h4", "جمع‌بندی"));
+    body.appendChild(el("p", c.conclusion));
+  }
+  addSection(body, "منابع", c.sources);
+}
+
+function faDigits(value) {
+  return String(value).replace(/[0-9]/g, (d) => "۰۱۲۳۴۵۶۷۸۹"[Number(d)]);
+}
+
+function renderInfographic(body, out) {
+  const c = out.content || {};
+  const tiles = el("div", null, "stat-tiles");
+  for (const stat of c.stats || []) {
+    const tile = el("div", null, "stat-tile");
+    tile.appendChild(el("strong", faDigits(stat.value)));
+    tile.appendChild(el("span", stat.label));
+    tiles.appendChild(tile);
+  }
+  body.appendChild(tiles);
+  for (const item of c.items || []) {
+    const p = el("p");
+    p.appendChild(el("strong", `${item.label}: `));
+    p.appendChild(document.createTextNode(item.text));
+    body.appendChild(p);
+  }
+  if (c.note) body.appendChild(el("p", c.note, "muted"));
+}
+
+function renderVideoReview(body, out) {
+  const c = out.content || {};
+  const slides = c.slides || [];
+  if (c.note) body.appendChild(el("p", c.note, "muted"));
+  if (!slides.length) {
+    body.appendChild(el("p", "اسلایدی ساخته نشد.", "muted"));
+    return;
+  }
+  const state = slideState(out);
+  const slide = slides[state.slideIndex];
+  body.appendChild(el("h4", slide.title));
+  body.appendChild(el("p", slide.text));
+  body.appendChild(el("p", `روایت: ${slide.narration}`, "muted"));
+  renderSlideNav(body, out, slides.length);
+  const row = el("div", null, "actions");
+  const playBtn = el("button", "پخش روایت با صدای مرورگر");
+  playBtn.type = "button";
+  playBtn.addEventListener("click", () => {
+    if (!("speechSynthesis" in window)) {
+      showError($("studio-error"), "مرورگر تو پخش صوتی را پشتیبانی نمی‌کند.");
+      return;
+    }
+    window.speechSynthesis.cancel();
+    for (const item of slides) {
+      const utterance = new SpeechSynthesisUtterance(item.narration);
+      utterance.lang = "fa-IR";
+      window.speechSynthesis.speak(utterance);
+    }
+  });
+  const stopBtn = el("button", "توقف پخش", "btn-secondary");
+  stopBtn.type = "button";
+  stopBtn.addEventListener("click", () => {
+    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+  });
+  row.append(playBtn, stopBtn);
+  body.appendChild(row);
 }
 
 function renderAudioReview(body, out) {

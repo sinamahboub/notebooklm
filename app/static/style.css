@@ -196,3 +196,42 @@ select, textarea {
 }
 .quiz-option.selected { background: var(--green); color: #fff; }
 .audio-turn { margin: 0.4rem 0; }
+
+/* Phase 6 — advanced Studio outputs. */
+.data-table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 0.6rem 0;
+}
+.data-table th, .data-table td {
+  border: 1px solid var(--border);
+  padding: 0.4rem 0.6rem;
+  text-align: start;
+  vertical-align: top;
+}
+.data-table th { background: var(--bg); }
+.studio-code {
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.8rem;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.stat-tiles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin: 0.6rem 0;
+}
+.stat-tile {
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 0.8rem 1rem;
+  text-align: center;
+  min-width: 110px;
+}
+.stat-tile strong { display: block; font-size: 1.4rem; color: var(--green-dark); }
+.stat-tile span { color: var(--muted); font-size: 0.9rem; }
