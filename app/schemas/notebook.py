@@ -76,3 +76,12 @@ class NotebookOut(BaseModel):
     updated_at: datetime
 
     model_config = {"from_attributes": True}
+
+
+class NotebookSummaryOut(BaseModel):
+    notebook_id: int
+    source_count: int
+    selected_source_count: int
+    total_words: int
+    keywords: list[str]
+    summary: str

@@ -38,6 +38,37 @@ def clean_text(text: str, max_length: int = MAX_TEXT_LENGTH) -> str:
     return normalize_persian_text(text)[:max_length]
 
 
+def clean_content_text(text: str, max_length: int = MAX_TEXT_LENGTH) -> str:
+    """Clean extracted/pasted source content, keeping line structure.
+
+    Unlike :func:`clean_text` (which collapses all whitespace, newlines
+    included — right for titles), this keeps newlines so Markdown
+    headings and the source guide's table of contents survive: Persian
+    letters are normalised per line, runs of spaces collapse, and runs
+    of more than two blank lines collapse to two.
+    """
+    if not text:
+        return ""
+    text = (
+        text.replace(_ARABIC_YEH, _PERSIAN_YEH)
+        .replace(_ALEF_MAKSURA, _PERSIAN_YEH)
+        .replace(_ARABIC_KAF, _PERSIAN_KAF)
+    )
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
+    lines = [re.sub(r"[ \t]+", " ", line).strip() for line in text.split("\n")]
+    cleaned: list[str] = []
+    blank_run = 0
+    for line in lines:
+        if not line:
+            blank_run += 1
+            if blank_run <= 2:
+                cleaned.append("")
+            continue
+        blank_run = 0
+        cleaned.append(line)
+    return "\n".join(cleaned).strip("\n")[:max_length]
+
+
 def is_safe_filename(name: str) -> bool:
     """True when ``name`` is a plain file name, not a path escape."""
     if not name or name in (".", ".."):
