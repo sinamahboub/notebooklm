@@ -11,5 +11,6 @@ from app.models.note import Note
 from app.models.notebook import Notebook
 from app.models.share import Share
 from app.models.source import Source
+from app.models.studio_output import StudioOutput
 
-__all__ = ["Base", "Notebook", "Source", "Note", "ChatMessage", "Share"]
+__all__ = ["Base", "Notebook", "Source", "Note", "ChatMessage", "Share", "StudioOutput"]

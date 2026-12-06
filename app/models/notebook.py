@@ -29,3 +29,6 @@ class Notebook(Base, TimestampMixin):
     shares: Mapped[list["Share"]] = relationship(
         back_populates="notebook", cascade="all, delete-orphan"
     )
+    studio_outputs: Mapped[list["StudioOutput"]] = relationship(
+        back_populates="notebook", cascade="all, delete-orphan"
+    )
